@@ -49,3 +49,52 @@ export async function findPlayerPhoto(name: string, club?: string): Promise<Phot
   }
   return null;
 }
+
+
+// ---------- Photo d'équipe championne (Wikimedia Commons) ----------
+export type TeamPhoto = { url: string; title: string; author: string; license: string; page: string };
+
+const COMP_WORDS: Record<string, string[]> = {
+  CL: ["Champions League", "UEFA Champions League final"],
+  PL: ["Premier League", "champions"], FL1: ["Ligue 1", "champions de France"], PD: ["La Liga", "LaLiga"],
+  SA: ["Serie A", "scudetto"], BL1: ["Bundesliga", "Meisterschale"], PPL: ["Primeira Liga", "campeão"],
+  DED: ["Eredivisie", "kampioen"], ELC: ["Championship", "promotion"], BSA: ["Brasileirão", "campeão"],
+  EC: ["Euro", "UEFA Euro"], WC: ["World Cup", "FIFA World Cup"],
+};
+
+const strip = (h?: string) => (h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Photo libre de droits du dernier vainqueur (célébration, trophée ou équipe).
+ * Exige : nom du club dans le titre du fichier, année du titre, licence libre (CC / domaine public).
+ * Sinon null : la page garde son fond trophée + écusson.
+ */
+export async function findChampionPhoto(club: string, year: number, code: string): Promise<TeamPhoto | null> {
+  const key = clubKey(club).split(" ").filter((w) => w.length >= 3);
+  const words = COMP_WORDS[code] ?? [""];
+  const queries = [`${club} ${year} ${words[0]} trophy`, `${club} ${year} ${words[1] ?? words[0]}`, `${club} ${year} celebration`, `${club} ${year} champions`];
+  for (const q of queries) {
+    try {
+      const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=15"
+        + `&gsrsearch=${encodeURIComponent(q + " filetype:bitmap")}&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1800`;
+      const res = await fetch(url, { headers: { "User-Agent": "ThinkSide/1.0 (site football)" }, next: { revalidate: 30 * 86_400 } });
+      if (!res.ok) continue;
+      const json: any = await res.json();
+      const pages: any[] = Object.values(json?.query?.pages ?? {}).sort((a: any, b: any) => (a.index ?? 0) - (b.index ?? 0));
+      for (const p of pages) {
+        const ii = p.imageinfo?.[0];
+        if (!ii || !/jpeg|png|webp/.test(ii.mime ?? "") || (ii.width ?? 0) < 1000 || ii.width < ii.height) continue; // paysage, assez grande
+        const title = fold(String(p.title ?? ""));
+        if (!key.some((w) => title.includes(w))) continue; // le club doit être nommé dans le fichier
+        if (![String(year), String(year - 1)].some((y) => title.includes(y) || String(ii.extmetadata?.DateTimeOriginal?.value ?? "").includes(y))) continue;
+        const license = strip(ii.extmetadata?.LicenseShortName?.value);
+        if (!/^(CC|Public domain|PD|CC0)/i.test(license)) continue; // licence libre uniquement
+        return {
+          url: ii.thumburl ?? ii.url, title: String(p.title).replace(/^File:/, ""),
+          author: strip(ii.extmetadata?.Artist?.value) || "Auteur inconnu", license, page: ii.descriptionurl ?? "",
+        };
+      }
+    } catch { /* source indisponible : on essaie la requête suivante */ }
+  }
+  return null;
+}

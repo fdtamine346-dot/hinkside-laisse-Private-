@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             MODE TEST — données fictives servies par un serveur local. Aucun score, effectif ou classement affiché n&apos;est réel.
           </div>
         )}
-        <Header />
+        <Header ai={status.ai} />
         <main className="mx-auto max-w-7xl px-4 pb-20 pt-6 lg:px-6">{children}</main>
         <footer className="border-t border-line bg-surface pb-16 lg:pb-0">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm lg:grid-cols-4 lg:px-6">
@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <p className="mt-2 max-w-md text-muted">Think Beyond the Game. Suivre, comprendre et analyser le football, avec des données vérifiables et une IA qui explique ses raisonnements.</p>
             </div>
             <div className="grid gap-2 text-ink-2">
-              <Link href="/live">ThinkLive</Link><Link href="/compare">ThinkCompare</Link><Link href="/ai">ThinkAI</Link><Link href="/myside">MySide</Link>
+              <Link href="/live">ThinkLive</Link><Link href="/compare">ThinkCompare</Link>{status.ai && <Link href="/ai">ThinkAI</Link>}<Link href="/conseils">Conseils de pro</Link><Link href="/myside">MySide</Link>
             </div>
             <div className="grid gap-2 text-ink-2">
               <Link href="/plus">ThinkSide Plus</Link><Link href="/sources">Données et méthodologie</Link>
@@ -44,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
         </footer>
-        <BottomNav />
+        <BottomNav ai={status.ai} />
       </body>
     </html>
   );

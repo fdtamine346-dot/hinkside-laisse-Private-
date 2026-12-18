@@ -8,7 +8,8 @@ import { Crest, Portrait } from "@/components/media";
 import { UpdatedAt } from "@/components/LocalTime";
 import { SetupNotice } from "@/components/SetupNotice";
 import { ThinkAIPanel } from "@/components/ThinkAIPanel";
-import { CompetitionBackdrop, TitleHolder } from "@/components/CompetitionBackdrop";
+import { CompetitionBackdrop, PhotoCredit, TitleHolder } from "@/components/CompetitionBackdrop";
+import { findChampionPhoto } from "@/lib/providers/photos";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -22,6 +23,7 @@ export default async function CompetitionPage({ params, searchParams }: { params
   const view = (await searchParams).view === "home" ? "home" : (await searchParams).view === "away" ? "away" : "total";
   const [st, sc, ms, lw] = await Promise.all([fd.getStandings(code), fd.getScorers(code, 15), fd.getCompetitionMatches(code), fd.getLastWinner(code)]);
   const winner = lw.ok ? lw.data : null;
+  const photo = winner?.endYear ? await findChampionPhoto(winner.team.name, winner.endYear, code) : null;
   const matches = ms.ok ? ms.data : [];
   const recent = matches.filter(isFinished).slice(-8).reverse();
   const upcoming = matches.filter((m) => !isFinished(m)).slice(0, 8);
@@ -29,7 +31,7 @@ export default async function CompetitionPage({ params, searchParams }: { params
 
   return (
     <div className="relative grid gap-6">
-      <CompetitionBackdrop winner={winner} />
+      <CompetitionBackdrop winner={winner} photo={photo} />
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {Object.entries(COMPETITION_META).map(([c, m]) => (
           <Link key={c} href={`/competition/${c}`} className={`chip whitespace-nowrap !px-3 !py-1.5 ${c === code ? "!bg-night !text-white dark:!bg-brand dark:!text-night" : ""}`}>{m.name}</Link>
@@ -92,6 +94,7 @@ export default async function CompetitionPage({ params, searchParams }: { params
         <section className="card overflow-hidden"><div className="px-4 pt-4"><SectionHead title="À venir" /></div><div className="divide-y divide-line">{upcoming.map((m) => <MatchRow key={m.id} m={m} />)}</div>{!upcoming.length && <p className="p-4 text-sm text-muted">Aucun match programmé.</p>}</section>
         <section className="card overflow-hidden"><div className="px-4 pt-4"><SectionHead title="Derniers résultats" /></div><div className="divide-y divide-line">{recent.map((m) => <MatchRow key={m.id} m={m} />)}</div>{!recent.length && <p className="p-4 text-sm text-muted">Aucun résultat.</p>}</section>
       </div>
+      <PhotoCredit photo={photo} />
     </div>
   );
 }

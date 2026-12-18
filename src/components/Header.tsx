@@ -18,7 +18,8 @@ const NAV = [
   { href: "/conseils", label: "Conseils" },
 ];
 
-export function Header() {
+export function Header({ ai = false }: { ai?: boolean }) {
+  const nav = NAV.filter((n) => ai || n.href !== "/ai");
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const { prefs, ready } = useMySide();
@@ -32,7 +33,7 @@ export function Header() {
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 lg:px-6">
         <Link href="/" aria-label="ThinkSide — accueil"><Logo /></Link>
         <nav className="ml-4 hidden items-center gap-1 lg:flex">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <Link key={n.href} href={n.href}
               className={`rounded-full px-2 py-2 text-sm font-medium transition ${active(n.href) ? "bg-night text-white dark:bg-brand dark:text-night" : "text-ink-2 hover:bg-surface-2"}`}>
               {n.label}
@@ -56,7 +57,7 @@ export function Header() {
         <div className="border-t border-line bg-surface px-4 pb-4 lg:hidden">
           <div className="py-3 md:hidden"><SearchBox compact /></div>
           <nav className="grid gap-1">
-            {[...NAV, { href: "/myside", label: "MySide" }, { href: "/plus", label: "ThinkSide Plus" }].map((n) => (
+            {[...nav, { href: "/myside", label: "MySide" }, { href: "/plus", label: "ThinkSide Plus" }].map((n) => (
               <Link key={n.href} href={n.href} className={`rounded-xl px-3 py-2.5 font-medium ${active(n.href) ? "bg-surface-2" : ""}`}>{n.label}</Link>
             ))}
           </nav>

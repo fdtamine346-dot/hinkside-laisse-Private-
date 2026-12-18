@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Database, ShieldCheck, Calculator } from "lucide-react";
 import { ThinkAIPanel } from "@/components/ThinkAIPanel";
@@ -8,6 +9,7 @@ export const metadata: Metadata = { title: "ThinkAI" };
 export const dynamic = "force-dynamic";
 
 export default function AIPage() {
+  if (!dataStatus().ai) redirect("/conseils"); // ThinkAI masqué tant qu'aucune clé n'est configurée
   const s = dataStatus();
   return (
     <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">

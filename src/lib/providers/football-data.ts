@@ -296,6 +296,6 @@ export async function getLastWinner(code: string) {
   const r = await get<any>(`/competitions/${code}`, DAY);
   return map(r, (d) => {
     const s = (d.seasons ?? []).find((x: any) => x?.winner?.id);
-    return s ? { team: team(s.winner), season: `${String(s.startDate).slice(0, 4)}-${String(s.endDate).slice(2, 4)}` } : null;
+    return s ? { team: team(s.winner), season: `${String(s.startDate).slice(0, 4)}-${String(s.endDate).slice(2, 4)}`, endYear: Number(String(s.endDate).slice(0, 4)) } : null;
   });
 }

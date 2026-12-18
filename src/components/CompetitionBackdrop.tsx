@@ -1,5 +1,6 @@
 import { Crest } from "./media";
 import type { TeamRef } from "@/lib/types";
+import type { TeamPhoto } from "@/lib/providers/photos";
 
 /** Trophée stylisé (dessin original ThinkSide, aucune image protégée). */
 function Trophy({ className = "" }: { className?: string }) {
@@ -16,7 +17,16 @@ function Trophy({ className = "" }: { className?: string }) {
 }
 
 /** Arrière-plan de toute la page compétition : trophée et écusson du dernier vainqueur. */
-export function CompetitionBackdrop({ winner }: { winner: { team: TeamRef; season: string } | null }) {
+export function CompetitionBackdrop({ winner, photo }: { winner: { team: TeamRef; season: string } | null; photo?: TeamPhoto | null }) {
+  if (photo) {
+    return (
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo.url} alt="" className="h-full w-full object-cover opacity-30 dark:opacity-35" />
+        <div className="absolute inset-0 bg-gradient-to-b from-bg/70 via-bg/80 to-bg" />
+      </div>
+    );
+  }
   return (
     <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
       <div className="absolute inset-0 bg-gradient-to-b from-bg via-bg/80 to-bg" />
@@ -38,5 +48,14 @@ export function TitleHolder({ winner }: { winner: { team: TeamRef; season: strin
       <span className="grid h-11 w-11 place-items-center rounded-xl bg-white p-1.5"><Crest src={winner.team.crest} name={winner.team.name} size={32} /></span>
       <span><span className="block text-[11px] uppercase tracking-[.12em] text-brand">Tenant du titre · {winner.season}</span><span className="font-display text-lg font-bold">{winner.team.shortName}</span></span>
     </div>
+  );
+}
+
+export function PhotoCredit({ photo }: { photo?: TeamPhoto | null }) {
+  if (!photo) return null;
+  return (
+    <p className="text-[11px] text-muted">
+      Photo de fond : <a className="underline" href={photo.page} target="_blank" rel="noopener noreferrer">{photo.title}</a> · {photo.author} · {photo.license} (Wikimedia Commons)
+    </p>
   );
 }
