@@ -19,10 +19,17 @@ async function load(id?: string) {
   if (!p.ok) return { error: p.message };
   const team = p.data.currentTeam ? await fd.getTeam(p.data.currentTeam.id) : null;
   const league = team?.ok ? team.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
-  const [sc, pm] = await Promise.all([league ? fd.getScorers(league.code, 100) : null, fd.getPersonMatches(n, 30)]);
+  const [sc, pm, st] = await Promise.all([
+    league ? fd.getScorers(league.code, 200) : null,
+    fd.getPersonMatches(n, 30),
+    league ? fd.getStandings(league.code) : null,
+  ]);
   const season = sc?.ok ? sc.data.find((s) => s.player.id === n) : undefined;
+  const inScorers = Boolean(sc?.ok); // classement des buteurs disponible : absent = 0 but dans ce championnat
   const agg = pm.ok ? (pm.data.aggregations as Record<string, number> | null) : null;
-  return { person: p.data, league, season, agg };
+  const row = st?.ok ? st.data.total.find((r) => r.team.id === p.data.currentTeam?.id) : undefined;
+  const squadSize = team?.ok ? team.data.squad.length : null;
+  return { person: p.data, league, season, inScorers, agg, row, squadSize, teamCount: st?.ok ? st.data.total.length : null };
 }
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
@@ -73,23 +80,58 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
         ))}
       </div>
 
-      {pa && pb && (
+      {pa && pb && (() => {
+        const goals = (x: typeof pa) => x.agg?.goals ?? x.season?.goals ?? (x.inScorers ? 0 : null);
+        const assists = (x: typeof pa) => x.agg?.assists ?? x.season?.assists ?? (x.inScorers && !x.season ? 0 : null);
+        const games = (x: typeof pa) => x.agg?.matchesOnPitch ?? x.season?.played ?? null;
+        const share = (x: typeof pa) => { const g = goals(x); return g !== null && x.row?.goalsFor ? (g / x.row.goalsFor) * 100 : null; };
+        const A = (x: typeof pa) => age(x.person.dateOfBirth);
+        const contract = (x: typeof pa) => x.person.currentTeam?.contractUntil?.slice(0, 7) ?? "Non communiqué";
+        return (
         <>
           <div className="card p-5">
+            <div className="mb-3 section-title">Profil</div>
+            {([
+              ["Club", <span key="a" className="inline-flex items-center gap-1.5"><Crest src={pa.person.currentTeam?.crest} name={pa.person.currentTeam?.name ?? ""} size={18} />{pa.person.currentTeam?.shortName ?? "Sans club"}</span>,
+                <span key="b" className="inline-flex items-center gap-1.5"><Crest src={pb.person.currentTeam?.crest} name={pb.person.currentTeam?.name ?? ""} size={18} />{pb.person.currentTeam?.shortName ?? "Sans club"}</span>],
+              ["Championnat", compName(pa.league?.code) || "—", compName(pb.league?.code) || "—"],
+              ["Poste", posFr(pa.person.position) ?? "—", posFr(pb.person.position) ?? "—"],
+              ["Âge", A(pa) ? `${A(pa)} ans` : "—", A(pb) ? `${A(pb)} ans` : "—"],
+              ["Nationalité", pa.person.nationality ?? "—", pb.person.nationality ?? "—"],
+              ["Numéro", pa.person.shirtNumber ?? "—", pb.person.shirtNumber ?? "—"],
+              ["Fin de contrat", contract(pa), contract(pb)],
+              ["Classement du club", pa.row ? `${pa.row.position}ᵉ / ${pa.teamCount} · ${pa.row.points} pts` : "—", pb.row ? `${pb.row.position}ᵉ / ${pb.teamCount} · ${pb.row.points} pts` : "—"],
+            ] as [string, React.ReactNode, React.ReactNode][]).map(([l, a, b]) => (
+              <div key={l} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line/60 py-2.5 text-sm last:border-0">
+                <span className="text-right font-semibold">{a}</span><span className="w-36 text-center text-xs text-muted">{l}</span><span className="font-semibold">{b}</span>
+              </div>
+            ))}
+          </div>
+          <div className="card p-5">
             <div className="mb-2 flex items-center justify-between"><span className="section-title">Saison en cours</span><span className="text-xs text-muted">{compName(pa.league?.code)} vs {compName(pb.league?.code)}</span></div>
-            <Bar label="Buts" a={pa.agg?.goals ?? pa.season?.goals ?? null} b={pb.agg?.goals ?? pb.season?.goals ?? null} />
-            <Bar label="Passes décisives" a={pa.agg?.assists ?? pa.season?.assists ?? null} b={pb.agg?.assists ?? pb.season?.assists ?? null} />
-            <Bar label="Matchs" a={pa.agg?.matchesOnPitch ?? pa.season?.played ?? null} b={pb.agg?.matchesOnPitch ?? pb.season?.played ?? null} />
-            <Bar label="Minutes" a={minutesA} b={minutesB} />
-            <Bar label="Buts / 90 min" a={per(pa.agg?.goals, minutesA) !== null ? per(pa.agg?.goals, minutesA)! * 90 : null} b={per(pb.agg?.goals, minutesB) !== null ? per(pb.agg?.goals, minutesB)! * 90 : null} fmt={(v) => v.toFixed(2)} />
-            <Bar label="Contributions / match" a={per((pa.season?.goals ?? 0) + (pa.season?.assists ?? 0), pa.season?.played)} b={per((pb.season?.goals ?? 0) + (pb.season?.assists ?? 0), pb.season?.played)} fmt={(v) => v.toFixed(2)} note="buts + passes" />
-            <Bar label="Cartons jaunes" a={pa.agg?.yellowCards ?? null} b={pb.agg?.yellowCards ?? null} />
-            <p className="mt-3 text-[11px] text-muted">« — » : donnée non fournie par la source pour ce joueur. xG, xA, dribbles et duels s&apos;ajoutent avec un fournisseur de statistiques avancées. Les championnats différents ne sont pas directement équivalents : ThinkAI en tient compte.</p>
+            <Bar label="Buts" a={goals(pa)} b={goals(pb)} />
+            <Bar label="Passes décisives" a={assists(pa)} b={assists(pb)} />
+            <Bar label="Buts + passes" a={goals(pa) !== null ? (goals(pa) ?? 0) + (assists(pa) ?? 0) : null} b={goals(pb) !== null ? (goals(pb) ?? 0) + (assists(pb) ?? 0) : null} />
+            <Bar label="Matchs joués" a={games(pa)} b={games(pb)} />
+            <Bar label="Buts / match" a={games(pa) ? (goals(pa) ?? 0) / games(pa)! : null} b={games(pb) ? (goals(pb) ?? 0) / games(pb)! : null} fmt={(v) => v.toFixed(2)} />
+            <Bar label="Penalties marqués" a={pa.season?.penalties ?? (pa.inScorers ? 0 : null)} b={pb.season?.penalties ?? (pb.inScorers ? 0 : null)} />
+            <Bar label="Part des buts du club" a={share(pa)} b={share(pb)} fmt={(v) => `${Math.round(v)} %`} note="buts du joueur / buts de l'équipe" />
+            {pa.agg?.minutesPlayed != null && pb.agg?.minutesPlayed != null && <Bar label="Minutes jouées" a={pa.agg.minutesPlayed} b={pb.agg.minutesPlayed} />}
+            {pa.agg?.yellowCards != null && pb.agg?.yellowCards != null && <Bar label="Cartons jaunes" a={pa.agg.yellowCards} b={pb.agg.yellowCards} />}
+            <p className="mt-3 text-[11px] text-muted">Statistiques officielles du championnat (football-data.org). Un joueur absent du classement des buteurs compte 0 but dans ce championnat. « — » : donnée non fournie. Deux championnats différents ne sont pas directement équivalents : ThinkAI en tient compte.</p>
+          </div>
+          <div className="card p-5">
+            <div className="mb-2 section-title">Le club en saison</div>
+            <Bar label="Points" a={pa.row?.points ?? null} b={pb.row?.points ?? null} />
+            <Bar label="Buts marqués (équipe)" a={pa.row?.goalsFor ?? null} b={pb.row?.goalsFor ?? null} />
+            <Bar label="Buts encaissés (équipe)" a={pa.row?.goalsAgainst ?? null} b={pb.row?.goalsAgainst ?? null} note="moins = mieux" />
+            <Bar label="Victoires" a={pa.row?.won ?? null} b={pb.row?.won ?? null} />
           </div>
           <ThinkAIPanel big context={`ThinkCompare : ${pa.person.name} (id ${pa.person.id}, ${pa.person.currentTeam?.name}) vs ${pb.person.name} (id ${pb.person.id}, ${pb.person.currentTeam?.name}).`}
             suggestions={["Dans quels domaines chacun est-il meilleur ?", "Lequel a le profil le plus adapté à un rôle de finisseur ?", "Le niveau de leurs championnats change-t-il la lecture des chiffres ?"]} title="Synthèse ThinkAI" />
         </>
-      )}
+        );
+      })()}
     </div>
   );
 }

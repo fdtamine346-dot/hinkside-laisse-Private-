@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, Moon, Sun, X, Sparkles } from "lucide-react";
+import { Menu, X, Sparkles } from "lucide-react";
 import { Logo } from "./Logo";
 import { SearchBox } from "./SearchBox";
 import { applyTheme, useMySide } from "./myside-store";
@@ -21,9 +21,9 @@ const NAV = [
 export function Header() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const { prefs, update, ready } = useMySide();
-  const [dark, setDark] = useState(false);
-  useEffect(() => { if (ready) { applyTheme(prefs); setDark(document.documentElement.classList.contains("dark")); } }, [prefs, ready]);
+  const { prefs, ready } = useMySide();
+  // Le thème (clair / sombre) se règle dans MySide > Apparence.
+  useEffect(() => { if (ready) applyTheme(prefs); }, [prefs, ready]);
   useEffect(() => setOpen(false), [path]);
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h.split("/").slice(0, 2).join("/")));
 
@@ -40,14 +40,10 @@ export function Header() {
           ))}
         </nav>
         <div className="ml-auto hidden w-full max-w-xs md:block"><SearchBox compact /></div>
-        <button aria-label="Changer de thème" onClick={() => update({ theme: dark ? "light" : "dark" })}
-          className="ml-auto grid h-10 w-10 place-items-center rounded-full hover:bg-surface-2 md:ml-0">
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <Link href="/plus" className="hidden items-center gap-1.5 rounded-full bg-brand px-3.5 py-2 text-sm font-semibold text-night sm:flex">
+        <Link href="/plus" className="hidden items-center sm:ml-auto md:ml-0 gap-1.5 rounded-full bg-brand px-3.5 py-2 text-sm font-semibold text-night sm:flex">
           <Sparkles size={15} /> Plus
         </Link>
-        <Link href="/myside" aria-label="MySide" className="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 hover:bg-surface-2">
+        <Link href="/myside" aria-label="MySide" className="ml-auto flex items-center sm:ml-0 gap-2 rounded-full border border-line py-1 pl-1 pr-3 hover:bg-surface-2">
           {prefs.profilePhoto ? <span className="size-[30px] rounded-full bg-cover" style={{ backgroundImage: `url("${prefs.profilePhoto}")` }} /> : prefs.players[0] ? <Portrait name={prefs.players[0].name} src={prefs.players[0].photo} size={30} />
             : <span className="grid h-[30px] w-[30px] place-items-center rounded-full bg-surface-2 text-base">{prefs.avatar}</span>}
           <span className="hidden text-sm font-semibold sm:inline">MySide</span>

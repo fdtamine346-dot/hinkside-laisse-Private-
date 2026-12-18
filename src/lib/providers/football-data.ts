@@ -290,3 +290,12 @@ export async function getPersonMatches(id: number, limit = 10) {
     aggregations: d.aggregations ?? null,
   }));
 }
+
+/** Dernier vainqueur connu d'une compétition (saison terminée la plus récente). */
+export async function getLastWinner(code: string) {
+  const r = await get<any>(`/competitions/${code}`, DAY);
+  return map(r, (d) => {
+    const s = (d.seasons ?? []).find((x: any) => x?.winner?.id);
+    return s ? { team: team(s.winner), season: `${String(s.startDate).slice(0, 4)}-${String(s.endDate).slice(2, 4)}` } : null;
+  });
+}

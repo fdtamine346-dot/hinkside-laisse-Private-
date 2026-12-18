@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { marketKeys } from "./markets";
 import { Crest } from "@/components/media";
 import s from "./clubs.module.css";
-import { ArenaLineups } from "./ArenaLineups";
+import { ArenaDuel, ArenaLineups } from "./ArenaLineups";
 
 type Game = {
   id: number;
@@ -341,10 +341,7 @@ export function Slip({
         </div>
         {current && (
           <div className={s.duel} key={id}>
-            <div>
-              <Crest src={current.logos[0]} name={current.home} size={126} /> VS{" "}
-              <Crest src={current.logos[1]} name={current.away} size={126} />
-            </div>
+            <ArenaDuel matchId={current.id} home={current.home} away={current.away} crests={current.logos} />
             <h2>
               {current.home} – {current.away}
             </h2>

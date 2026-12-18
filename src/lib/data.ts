@@ -202,10 +202,21 @@ export function searchItems(items: SearchItem[], q: string, kinds?: SearchItem["
  */
 export const getMatchLineups = cache(async (match: Match, injuries: Injury[] = []) => {
   const official = new Map(match.lineups.filter((l) => l.status === "official").map((l) => [l.teamId, l]));
-  if (official.size === 2) return { home: official.get(match.home.id)!, away: official.get(match.away.id)!, official: true };
   const scorersR = LEAGUE_COMPETITIONS.has(match.competition.code) || match.competition.code === "CL"
     ? await fd.getScorers(match.competition.code, 100) : null;
   const scorers: Scorer[] = scorersR?.ok ? scorersR.data : [];
+  // Joueur mis en avant pour chaque équipe : meilleur buteur du club dans cette compétition, sinon un attaquant titulaire.
+  const featured = (teamId: number, l: Lineup | null) => {
+    const top = scorers.filter((x) => x.team.id === teamId).sort((a, b) => b.goals - a.goals)[0];
+    if (top) return { id: top.player.id, name: top.player.name, goals: top.goals };
+    const att = l?.startXI.filter((p) => /forward|winger|offence|attack/i.test(p.position ?? "")) ?? [];
+    const p = att[0] ?? l?.startXI.at(-1);
+    return p ? { id: p.id, name: p.name, goals: null } : null;
+  };
+  if (official.size === 2) {
+    const home = official.get(match.home.id)!, away = official.get(match.away.id)!;
+    return { home, away, official: true, featured: { home: featured(match.home.id, home), away: featured(match.away.id, away) } };
+  }
   const build = async (teamId: number): Promise<Lineup | null> => {
     if (official.has(teamId)) return official.get(teamId)!;
     if (!teamId) return null;
@@ -215,5 +226,5 @@ export const getMatchLineups = cache(async (match: Match, injuries: Injury[] = [
     return probableLineup(teamId, t.data.squad, scorers, out, t.data.coach?.name);
   };
   const [home, away] = await Promise.all([build(match.home.id), build(match.away.id)]);
-  return { home, away, official: false };
+  return { home, away, official: false, featured: { home: featured(match.home.id, home), away: featured(match.away.id, away) } };
 });
