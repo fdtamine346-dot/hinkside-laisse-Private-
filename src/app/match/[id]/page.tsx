@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MapPin, Flag, Clock, ArrowLeftRight, Monitor, PlayCircle } from "lucide-react";
-import { compName, getMatchFull, getMatchLineups, getPrediction, isFinished } from "@/lib/data";
+import { compName, getForecast, getMatchFull, getMatchLineups, getPrediction, isFinished } from "@/lib/data";
+import { ForecastCard } from "@/components/ForecastCard";
 import * as fd from "@/lib/providers/football-data";
 import { Notice, SectionHead, StatusBadge, MatchRow } from "@/components/football";
 import { Crest, Portrait } from "@/components/media";
@@ -46,6 +47,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const played = m.score.home !== null;
   const lineupOf = (teamId: number) => m.lineups.find((l) => l.teamId === teamId);
   const hasLineups = m.lineups.length > 0;
+  const forecast = !isFinished(m) ? await getForecast(m, injuries) : null;
   // Pas encore de compositions officielles : compositions probables ThinkSide (estimation signalée).
   const probable = !hasLineups && !isFinished(m) ? await getMatchLineups(m, injuries) : null;
 
@@ -80,6 +82,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           ))}
         </nav>
       </section>
+
+      {forecast?.ok && <ForecastCard f={forecast.data} home={m.home} away={m.away} />}
 
       {isFinished(m) && (highlight ? (
         <section className="card overflow-hidden">

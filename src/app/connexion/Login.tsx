@@ -65,17 +65,20 @@ export function Login({
       setMessage("Adresse confirmée. Connecte-toi.");
     if (renew)
       void send({ mode: "refresh" }).then((result) => {
-        if (result.ok) location.replace("/parier");
+        if (result.ok) location.replace(destination());
         else setMode("login");
       });
   }, [renew]);
+  function destination() {
+    const next = new URLSearchParams(location.search).get("next") ?? "/";
+    return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/connexion") ? next : "/";
+  }
   function change(m: Mode) {
     setMode(m);
     setMessage("");
   }
   return (
     <div className={s.wrap}>
-      <Link href="/">← Retour à l’accueil</Link>
       <div className={s.panel}>
         <section>
           <div>
@@ -102,11 +105,11 @@ export function Login({
               token: token.current,
             });
             if (result.ok && mode === "login") {
-              location.replace("/parier");
+              location.replace(destination());
               return;
             }
             if (result.ok && mode === "logout") {
-              location.replace("/");
+              location.replace("/connexion");
               return;
             }
             if (result.ok && mode === "reset") {
@@ -127,7 +130,7 @@ export function Login({
           </p>
           <fieldset disabled={!enabled || busy || mode === "refresh"}>
             {mode === "logout" ? (
-              <Link href="/parier">Retour à Parier</Link>
+              <Link href="/">Aller sur ThinkSide</Link>
             ) : (
               <>
                 {mode !== "reset" && (
@@ -166,7 +169,7 @@ export function Login({
                 {mode === "login" && (
                   <div className={s.row}>
                     <label>
-                      <input type="checkbox" name="remember" /> Rester connecté
+                      <input type="checkbox" name="remember" defaultChecked /> Se rappeler de moi
                     </label>
                     <button type="button" onClick={() => change("forgot")}>
                       Mot de passe oublié ?

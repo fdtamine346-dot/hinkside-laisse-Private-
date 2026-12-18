@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import * as fd from "@/lib/providers/football-data";
 import * as af from "@/lib/providers/api-football";
-import { predict, type Prediction } from "@/lib/predict/engine";
+import { fromLambdas, involvement, predict, type Prediction } from "@/lib/predict/engine";
 import { probableLineup } from "@/lib/predict/lineup";
 import { fold, levenshtein } from "@/lib/text";
 import type { DataResult, Injury, Lineup, Match, Scorer, Team, Transfer } from "@/lib/types";
@@ -227,4 +227,67 @@ export const getMatchLineups = cache(async (match: Match, injuries: Injury[] = [
   };
   const [home, away] = await Promise.all([build(match.home.id), build(match.away.id)]);
   return { home, away, official: false, featured: { home: featured(match.home.id, home), away: featured(match.away.id, away) } };
+});
+
+
+// ---------- Pronostic complet d'un match : gagnant, buteurs, passeurs ----------
+export type PlayerOdds = { id?: number; name: string; teamId: number; p: number; starter: boolean };
+export type Forecast = {
+  pHome: number; pDraw: number; pAway: number; lambdaHome: number; lambdaAway: number;
+  topScore: { home: number; away: number; p: number };
+  scorers: PlayerOdds[]; assisters: PlayerOdds[];
+  method: string; lineups: "official" | "probable" | "none";
+};
+
+/** Championnat national d'un club (pour ses statistiques de saison). */
+async function domestic(teamId: number) {
+  const t = await fd.getTeam(teamId);
+  if (!t.ok) return null;
+  const league = t.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code));
+  if (!league) return { team: t.data, league: null, row: null, scorers: [] as Scorer[] };
+  const [st, sc] = await Promise.all([fd.getStandings(league.code), fd.getScorers(league.code, 100)]);
+  const row = st.ok ? st.data.total.find((r) => r.team.id === teamId) ?? null : null;
+  return { team: t.data, league, row, scorers: sc.ok ? sc.data.filter((x) => x.team.id === teamId) : [] };
+}
+
+export const getForecast = cache(async (match: Match, injuries: Injury[] = []): Promise<DataResult<Forecast>> => {
+  const [H, A] = await Promise.all([domestic(match.home.id), domestic(match.away.id)]);
+  if (!H || !A) return { ok: false, reason: "not_found", message: "Données des équipes indisponibles pour ce pronostic." };
+
+  // 1) Gagnant : modèle de championnat si possible, sinon modèle de coupe (forces de chaque club dans son championnat).
+  let base: ReturnType<typeof fromLambdas> | null = null;
+  let method = "";
+  const league = await getPrediction(match);
+  if (league.ok) {
+    base = { pHome: league.data.pHome, pDraw: league.data.pDraw, pAway: league.data.pAway, lambdaHome: league.data.lambdaHome, lambdaAway: league.data.lambdaAway, topScores: league.data.topScores };
+    method = league.data.model;
+  } else if (H.row?.played && A.row?.played) {
+    const att = (r: NonNullable<typeof H.row>) => r.goalsFor / r.played, def = (r: NonNullable<typeof H.row>) => r.goalsAgainst / r.played;
+    const lh = Math.max(0.2, ((att(H.row) + def(A.row)) / 2) * 1.08);
+    const la = Math.max(0.2, ((att(A.row) + def(H.row)) / 2) * 0.92);
+    base = fromLambdas(lh, la);
+    method = "Poisson (coupe) : attaque et défense de chaque club dans son championnat, avantage du terrain";
+  }
+  if (!base) return { ok: false, reason: "not_found", message: "Pas encore assez de matchs joués pour un pronostic fiable." };
+
+  // 2) Buteurs et passeurs : part de chaque joueur dans les buts / passes de son club, titulaires probables privilégiés.
+  const lineups = await getMatchLineups(match, injuries);
+  const starters = new Set([...(lineups.home?.startXI ?? []), ...(lineups.away?.startXI ?? [])].map((p) => p.id));
+  const out = new Set(injuries.filter((i) => i.type === "Missing Fixture").map((i) => i.player));
+  const players = (side: typeof H, lambda: number, teamId: number, kind: "goals" | "assists") =>
+    side.scorers.filter((x) => !out.has(x.player.name) && (kind === "goals" ? x.goals : x.assists ?? 0) > 0).map((x): PlayerOdds => {
+      const starter = starters.size ? starters.has(x.player.id) : true;
+      return { id: x.player.id, name: x.player.name, teamId, starter, p: involvement(lambda, kind === "goals" ? x.goals : x.assists ?? 0, side.row?.goalsFor ?? x.goals, starter) };
+    });
+  const top = (a: PlayerOdds[]) => a.sort((x, y) => y.p - x.p).slice(0, 6);
+  return {
+    ok: true,
+    data: {
+      pHome: base.pHome, pDraw: base.pDraw, pAway: base.pAway, lambdaHome: base.lambdaHome, lambdaAway: base.lambdaAway,
+      topScore: base.topScores[0],
+      scorers: top([...players(H, base.lambdaHome, match.home.id, "goals"), ...players(A, base.lambdaAway, match.away.id, "goals")]),
+      assisters: top([...players(H, base.lambdaHome, match.home.id, "assists"), ...players(A, base.lambdaAway, match.away.id, "assists")]),
+      method, lineups: lineups.official ? "official" : lineups.home || lineups.away ? "probable" : "none",
+    },
+  };
 });

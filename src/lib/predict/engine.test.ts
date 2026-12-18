@@ -64,3 +64,17 @@ describe("formPpg", () => {
     expect(formPpg(undefined)).toBeNull();
   });
 });
+
+import { fromLambdas, involvement } from "./engine";
+describe("fromLambdas / involvement", () => {
+  it("probabilités cohérentes", () => {
+    const p = fromLambdas(1.8, 0.9);
+    expect(p.pHome + p.pDraw + p.pAway).toBeCloseTo(1, 9);
+    expect(p.pHome).toBeGreaterThan(p.pAway);
+  });
+  it("un buteur titulaire a plus de chances qu'un remplaçant", () => {
+    expect(involvement(1.6, 10, 30, true)).toBeGreaterThan(involvement(1.6, 10, 30, false));
+    expect(involvement(1.6, 10, 30, true)).toBeLessThan(1);
+    expect(involvement(1.6, 0, 30, true)).toBe(0);
+  });
+});

@@ -1,5 +1,4 @@
-import { enabled, member } from "@/lib/account";
-import { redirect } from "next/navigation";
+import { enabled } from "@/lib/account";
 import Link from "next/link";
 import { getMatchesForDay } from "@/lib/data";
 import { Slip } from "./Slip";
@@ -7,7 +6,6 @@ import { Slip } from "./Slip";
 export const dynamic = "force-dynamic";
 
 export default async function BettingPage() {
-  if (enabled && !(await member())) redirect("/connexion");
   const result = await getMatchesForDay(0); // même requête en cache que l'accueil et ThinkLive
   const games = result.ok
     ? result.data

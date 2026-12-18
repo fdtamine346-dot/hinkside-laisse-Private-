@@ -161,3 +161,26 @@ export function predict(input: PredictInput, now = new Date()): Prediction {
     computedAt: now.toISOString(),
   };
 }
+
+
+/** Probabilités 1/N/2 et scores à partir des buts attendus de chaque équipe (utilisé pour les coupes). */
+export function fromLambdas(lh: number, la: number) {
+  const m = scoreMatrix(lh, la);
+  let pHome = 0, pDraw = 0, pAway = 0;
+  const scores: { home: number; away: number; p: number }[] = [];
+  m.forEach((row, i) => row.forEach((p, j) => { if (i > j) pHome += p; else if (i === j) pDraw += p; else pAway += p; scores.push({ home: i, away: j, p }); }));
+  scores.sort((a, b) => b.p - a.p);
+  return { pHome, pDraw, pAway, lambdaHome: lh, lambdaAway: la, topScores: scores.slice(0, 5) };
+}
+
+/**
+ * Probabilité qu'un joueur marque (ou fasse une passe décisive) au moins une fois :
+ * 1 - e^(-λ × part), où λ = buts attendus de son équipe et part = sa part des buts (ou passes)
+ * de l'équipe cette saison, régularisée ; réduite s'il n'est pas titulaire probable.
+ */
+export function involvement(teamLambda: number, playerCount: number, teamGoals: number, starter: boolean) {
+  if (teamGoals <= 0 || playerCount <= 0) return 0;
+  const share = playerCount / (teamGoals + 3); // +3 : prudence en début de saison
+  const minutes = starter ? 0.92 : 0.3;
+  return 1 - Math.exp(-teamLambda * share * minutes);
+}
