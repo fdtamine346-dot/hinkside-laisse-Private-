@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { MapPin, Flag, Clock, ArrowLeftRight, Monitor } from "lucide-react";
+import { MapPin, Flag, Clock, ArrowLeftRight, Monitor, PlayCircle } from "lucide-react";
 import { compName, getMatchFull, getPrediction, isFinished } from "@/lib/data";
 import * as fd from "@/lib/providers/football-data";
 import { Notice, SectionHead, StatusBadge, MatchRow } from "@/components/football";
@@ -11,6 +11,8 @@ import { PitchLineup } from "@/components/Pitch";
 import { PredictionCard } from "@/components/PredictionCard";
 import { ThinkAIPanel } from "@/components/ThinkAIPanel";
 import type { MatchEvent } from "@/lib/types";
+import { findHighlight, youtubeSearchUrl } from "@/lib/providers/youtube";
+import { ProResources } from "@/components/ProResources";
 
 export const revalidate = 30;
 
@@ -37,7 +39,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     return <Notice title="Match indisponible" tone="warn">{r.message}</Notice>;
   }
   const { match: m, injuries, stats, enrichedBy } = r.data;
-  const [prediction, h2h] = await Promise.all([isFinished(m) ? null : getPrediction(m), fd.getHeadToHead(id)]);
+  const [prediction, h2h, highlight] = await Promise.all([
+    isFinished(m) ? null : getPrediction(m), fd.getHeadToHead(id),
+    isFinished(m) ? findHighlight(m.home.shortName, m.away.shortName, m.utcDate) : null,
+  ]);
   const played = m.score.home !== null;
   const lineupOf = (teamId: number) => m.lineups.find((l) => l.teamId === teamId);
   const hasLineups = m.lineups.length > 0;
@@ -74,6 +79,23 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           ))}
         </nav>
       </section>
+
+      {isFinished(m) && (highlight ? (
+        <section className="card overflow-hidden">
+          <div className="flex items-center gap-2 px-5 py-3"><PlayCircle size={18} className="text-rose-600" /><span className="section-title">Résumé du match</span>
+            <span className="ml-auto truncate text-xs text-muted">{highlight.channel}</span></div>
+          <div className="aspect-video w-full bg-black">
+            <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${highlight.videoId}`} title={highlight.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen loading="lazy" />
+          </div>
+        </section>
+      ) : (
+        <a href={youtubeSearchUrl(`${m.home.shortName} ${m.away.shortName} résumé ${m.utcDate.slice(0, 10)}`)} target="_blank" rel="noopener noreferrer"
+          className="card flex items-center gap-4 p-4 transition hover:border-rose-400">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-rose-600 text-white"><PlayCircle size={26} /></span>
+          <span className="flex-1"><span className="block font-semibold">Voir le résumé du match sur YouTube</span><span className="text-sm text-muted">Les vidéos du match s&apos;ouvrent directement sur YouTube.</span></span>
+        </a>
+      ))}
 
       <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
         <div className="grid content-start gap-6">
@@ -161,6 +183,9 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {h2h.ok && h2h.data.length ? <div className="divide-y divide-line">{h2h.data.filter((x) => x.id !== m.id).slice(0, 6).map((x) => <MatchRow key={x.id} m={x} />)}</div>
               : <p className="p-4 text-sm text-muted">{h2h.ok ? "Aucune confrontation récente." : h2h.message}</p>}
           </section>
+
+          <div id="conseils" />
+          <ProResources target={{ kind: "match", home: m.home.shortName, away: m.away.shortName, date: m.utcDate.slice(0, 10), finished: isFinished(m) }} />
 
           <section id="thinkai">
             <ThinkAIPanel

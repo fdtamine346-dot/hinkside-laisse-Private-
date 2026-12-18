@@ -8,6 +8,7 @@ import { Crest, Portrait } from "@/components/media";
 import { LocalTime, UpdatedAt } from "@/components/LocalTime";
 import { FavBackdrop, FollowClub, SquadGrid } from "@/components/ClubClient";
 import { ThinkAIPanel } from "@/components/ThinkAIPanel";
+import { ProResources } from "@/components/ProResources";
 import type { Match } from "@/lib/types";
 
 export const revalidate = 300;
@@ -97,6 +98,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
             )}
           </div>
           <div className="grid content-start gap-6">
+            <ProResources target={{ kind: "team", name: t.name, website: t.website }} />
             {standings && <div className="card overflow-hidden"><div className="px-4 pt-4"><SectionHead title={compName(standings.competition.code, standings.competition.name)} href={`/competition/${standings.competition.code}`} cta="Classement" /></div><StandingsTable rows={standings.total.slice(Math.max(0, (row?.position ?? 1) - 4), Math.max(0, (row?.position ?? 1) - 4) + 7)} highlight={[id]} compact /></div>}
             <div className="card p-4">
               <SectionHead title="Effectif" href="?tab=effectif" />

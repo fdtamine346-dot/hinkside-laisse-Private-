@@ -15,6 +15,7 @@ const NAV = [
   { href: "/compare", label: "ThinkCompare" },
   { href: "/parier", label: "Parier" },
   { href: "/ai", label: "ThinkAI" },
+  { href: "/conseils", label: "Conseils" },
 ];
 
 export function Header() {

@@ -1,14 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { COMPETITION_META, compName, dataStatus, dayRange, isLive, sortByCompetition } from "@/lib/data";
-import * as fd from "@/lib/providers/football-data";
+import { COMPETITION_META, compName, dataStatus, dayRange, getMatchesForDay, isLive, sortByCompetition } from "@/lib/data";
 import { MatchRow, Notice } from "@/components/football";
 import { Crest } from "@/components/media";
 import { SetupNotice } from "@/components/SetupNotice";
 import type { Match } from "@/lib/types";
 
 export const metadata: Metadata = { title: "ThinkLive — centre de matchs" };
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 const DAYS_FR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
@@ -19,7 +18,7 @@ export default async function Live({ searchParams }: { searchParams: Promise<{ d
   const comp = sp.comp && COMPETITION_META[sp.comp] ? sp.comp : undefined;
   const liveOnly = sp.live === "1";
   const date = dayRange(day);
-  const r = await fd.getMatchesByDate(date, dayRange(day + 1));
+  const r = await getMatchesForDay(day);
   let matches: Match[] = r.ok ? r.data.filter((m) => m.utcDate.slice(0, 10) === date) : [];
   const compsToday = [...new Set(matches.map((m) => m.competition.code))];
   if (comp) matches = matches.filter((m) => m.competition.code === comp);

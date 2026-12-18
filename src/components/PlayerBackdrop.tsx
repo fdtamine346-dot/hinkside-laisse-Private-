@@ -19,7 +19,11 @@ function localPhoto(name: string) {
 }
 
 function trusted(url: unknown) {
-  return typeof url === "string" && /^https:\/\/media\.api-sports\.io\/football\/players\/\d+\.png$/.test(url) ? url : undefined;
+  if (typeof url !== "string") return undefined;
+  if (/^https:\/\/media\.api-sports\.io\/football\/players\/\d+\.png$/.test(url)) return url;
+  // Portraits sous licence libre (Wikimedia Commons), trouvés par /api/photo.
+  if (/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//.test(url)) return url;
+  return undefined;
 }
 
 export function PlayerBackdrop() {
@@ -32,17 +36,24 @@ export function PlayerBackdrop() {
   useEffect(() => {
     if (!ready || known || !id) return;
     const controller = new AbortController();
+    const club = player?.teamName ?? "";
     fetch("/api/favorite-portrait?id=" + id, { signal: controller.signal })
       .then(r => r.ok ? r.json() : null)
-      .then(value => {
-        const url = trusted(value);
+      .then(async value => {
+        let url = trusted(value);
+        // Sinon : photo libre de droits du joueur choisi (vérifiée avec son club actuel).
+        if (!url && player && club) {
+          const r = await fetch("/api/photo?name=" + encodeURIComponent(player.name) + "&club=" + encodeURIComponent(club), { signal: controller.signal });
+          url = trusted((await r.json())?.photo?.url);
+        }
         if (url && !controller.signal.aborted) setRemote({ id, url });
       }).catch(() => {});
     return () => controller.abort();
-  }, [id, known, ready]);
+  }, [id, known, ready, player]);
 
   const photo = known ?? (remote && remote.id === id ? remote.url : undefined);
-  const third = photo === "fixed" ? null : photo && photo !== failed ? photo : "/players/raphinha.webp";
+  // Pas de photo trouvée pour le joueur choisi : on garde le duo plutôt que montrer un autre joueur.
+  const third = photo === "fixed" ? null : photo && photo !== failed ? photo : player ? null : "/players/raphinha.webp";
   return (
     <div className={styles.wrap}>
       <div className={styles.shade} />
@@ -60,7 +71,7 @@ export function PlayerBackdrop() {
         Bryan Berlin · Wikimedia Commons · {Object.entries(sources).map(([name, file]) =>
           <a key={name} href={"https://commons.wikimedia.org/wiki/File:" + file}>{name} </a>
         )} · Recadrage, compression et couleurs sous <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
-        Autres portraits selon disponibilité via API-Football.
+        Autres portraits : Wikimedia Commons (licences libres) ou API-Football selon disponibilité.
       </details>
     </div>
   );

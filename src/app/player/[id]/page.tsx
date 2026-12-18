@@ -10,6 +10,7 @@ import { Crest, Portrait } from "@/components/media";
 import { LocalTime, UpdatedAt } from "@/components/LocalTime";
 import { FollowPlayer } from "@/components/FollowPlayer";
 import { ThinkAIPanel } from "@/components/ThinkAIPanel";
+import { ProResources } from "@/components/ProResources";
 import { age, posFr } from "@/lib/text";
 
 export const revalidate = 3600;
@@ -123,6 +124,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             {recent.length ? <div className="divide-y divide-line">{recent.slice(-8).reverse().map((m) => <MatchRow key={m.id} m={m} highlight={team?.id} />)}</div>
               : <p className="p-4 text-sm text-muted">{pm.ok ? "Aucun match récent enregistré." : pm.message}</p>}
           </div>
+          <ProResources target={{ kind: "player", name: p.name, club: team?.name }} />
           <ThinkAIPanel context={`Fiche du joueur ${p.name} (id ${p.id}), club actuel : ${team?.name ?? "inconnu"} (id ${team?.id ?? "?"}).`}
             suggestions={[`Quel est le rôle de ${p.name.split(" ").slice(-1)[0]} dans son équipe ?`, `Comment évolue sa saison ?`, `Quelle concurrence a-t-il à son poste ?`]} />
         </div>

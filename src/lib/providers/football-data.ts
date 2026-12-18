@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type {
   CompetitionRef, DataResult, Match, MatchEvent, MatchStatus, Lineup, Person, Scorer,
   SquadPlayer, StandingRow, Standings, Team, TeamRef,
@@ -30,29 +31,64 @@ async function throttle() {
     while (stamps.length && now - stamps[0] > 60_000) stamps.shift();
     if (stamps.length < PER_MIN) { stamps.push(now); return; }
     const wait = 60_000 - (now - stamps[0]) + 50;
-    if (wait > 15_000) throw new RateLimited();
+    if (wait > 25_000) throw new RateLimited();
     await new Promise((r) => setTimeout(r, wait));
   }
 }
 class RateLimited extends Error {}
+
+class UpstreamError extends Error {
+  constructor(public reason: "rate_limited" | "not_found" | "plan_restricted" | "upstream_error", message: string) { super(message); }
+}
+
+async function fetchOnce(path: string): Promise<unknown> {
+  await throttle();
+  const call = () => fetch(`${BASE}${path}`, { headers: KEY ? { "X-Auth-Token": KEY } : {}, cache: "no-store" });
+  let res = await call();
+  // Limite atteinte : on attend la remise à zéro annoncée par l'API, une seule fois.
+  if (res.status === 429) {
+    const reset = Number(res.headers.get("X-RequestCounter-Reset") || 10);
+    if (reset <= 25) { await new Promise((r) => setTimeout(r, (reset + 1) * 1000)); res = await call(); }
+  }
+  if (res.status === 429) throw new UpstreamError("rate_limited", "Limite de requêtes atteinte, réessayez dans une minute.");
+  if (res.status === 403) throw new UpstreamError("plan_restricted", "Donnée non incluse dans l'offre actuelle du fournisseur.");
+  if (res.status === 404) throw new UpstreamError("not_found", "Élément introuvable.");
+  if (!res.ok) throw new UpstreamError("upstream_error", `Fournisseur indisponible (HTTP ${res.status}).`);
+  return res.json();
+}
+
+// Cache partagé entre visiteurs (Vercel Data Cache) : seules les réponses réussies sont gardées,
+// et une donnée expirée continue d'être servie pendant son actualisation en arrière-plan.
+const cachedFns = new Map<string, () => Promise<unknown>>();
+const inflight = new Map<string, Promise<unknown>>();
+const lastGood = new Map<string, unknown>();
+
+function cachedFetch(path: string, revalidate: number) {
+  let fn = cachedFns.get(path);
+  if (!fn) {
+    const created = unstable_cache(() => fetchOnce(path), ["football-data", path], { revalidate, tags: ["football-data"] });
+    cachedFns.set(path, created);
+    fn = created;
+  }
+  return fn();
+}
 
 async function get<T>(path: string, revalidate: number): Promise<DataResult<T>> {
   if (!isConfigured()) {
     return { ok: false, reason: "not_configured", message: "Clé football-data.org absente (FOOTBALL_DATA_KEY)." };
   }
   try {
-    await throttle();
-    const res = await fetch(`${BASE}${path}`, {
-      headers: KEY ? { "X-Auth-Token": KEY } : {},
-      next: { revalidate, tags: ["football-data"] },
-    });
-    if (res.status === 429) return { ok: false, reason: "rate_limited", message: "Limite de requêtes atteinte, réessayez dans une minute." };
-    if (res.status === 403) return { ok: false, reason: "plan_restricted", message: "Donnée non incluse dans l'offre actuelle du fournisseur." };
-    if (res.status === 404) return { ok: false, reason: "not_found", message: "Élément introuvable." };
-    if (!res.ok) return { ok: false, reason: "upstream_error", message: `Fournisseur indisponible (HTTP ${res.status}).` };
-    return { ok: true, data: (await res.json()) as T };
+    // Une seule requête à la fois pour une même adresse, même si plusieurs pages la demandent.
+    let p = inflight.get(path);
+    if (!p) { p = cachedFetch(path, revalidate).finally(() => inflight.delete(path)); inflight.set(path, p); }
+    const data = await p;
+    lastGood.set(path, data);
+    return { ok: true, data: data as T };
   } catch (e) {
-    if (e instanceof RateLimited) return { ok: false, reason: "rate_limited", message: "Trop de requêtes simultanées, réessayez dans un instant." };
+    // En cas d'échec, on préfère une donnée récente déjà connue à un message d'erreur.
+    if (lastGood.has(path)) return { ok: true, data: lastGood.get(path) as T };
+    if (e instanceof UpstreamError) return { ok: false, reason: e.reason, message: e.message };
+    if (e instanceof RateLimited) return { ok: false, reason: "rate_limited", message: "Beaucoup de visiteurs en même temps, réessayez dans un instant." };
     console.error("[football-data]", path, e);
     return { ok: false, reason: "upstream_error", message: "Impossible de joindre le fournisseur de données." };
   }
@@ -147,7 +183,7 @@ const row = (r: any): StandingRow => ({
 });
 
 // ---------- Requêtes publiques ----------
-const LIVE = 30; // secondes de cache pour les données de match
+const LIVE = 60; // secondes de cache pour les données de match
 const DAY = 86_400;
 
 export async function getMatchesByDate(dateFrom: string, dateTo: string) {

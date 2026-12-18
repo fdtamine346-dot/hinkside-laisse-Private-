@@ -2,7 +2,7 @@ import { PlayerBackdrop } from "@/components/PlayerBackdrop";
 import Link from "next/link";
 import { Trophy, Radio, CalendarDays } from "lucide-react";
 import * as fd from "@/lib/providers/football-data";
-import { COMPETITION_META, dataStatus, getMatchesAround, getPrediction, isFinished, isLive, sortByCompetition, compName } from "@/lib/data";
+import { COMPETITION_META, dataStatus, getMatchesForDay, getPrediction, isFinished, isLive, sortByCompetition, compName } from "@/lib/data";
 import { MatchCard, MatchRow, Notice, SectionHead, StandingsTable, StatusBadge } from "@/components/football";
 import { Crest, Portrait } from "@/components/media";
 import { LocalTime } from "@/components/LocalTime";
@@ -29,7 +29,7 @@ export default async function Home() {
   if (!status.footballData) return <SetupNotice />;
 
   const [mr, plTable, flTable, plScorers, flScorers] = await Promise.all([
-    getMatchesAround(-4, 5), fd.getStandings("PL"), fd.getStandings("FL1"), fd.getScorers("PL", 6), fd.getScorers("FL1", 6),
+    getMatchesForDay(0), fd.getStandings("PL"), fd.getStandings("FL1"), fd.getScorers("PL", 6), fd.getScorers("FL1", 6),
   ]);
   const matches = mr.ok ? mr.data : [];
   const today = new Date().toISOString().slice(0, 10);

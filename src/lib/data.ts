@@ -46,6 +46,20 @@ export function dayRange(offset: number) {
 export const getMatchesAround = cache(async (fromOffset: number, toOffset: number) =>
   fd.getMatchesByDate(dayRange(fromOffset), dayRange(toOffset)));
 
+/**
+ * Bloc de 9 jours contenant le jour demandé (l'API limite chaque appel à 10 jours).
+ * Tous les jours d'un même bloc partagent une seule requête en cache : passer
+ * d'aujourd'hui à demain ou à hier est instantané. Le bloc 0 (-4 à +4) est celui de l'accueil.
+ */
+export function blockOf(day: number) {
+  const start = Math.floor((day + 4) / 9) * 9 - 4;
+  return [start, start + 9] as const; // dateTo exclue par l'API
+}
+export const getMatchesForDay = cache(async (day: number) => {
+  const [a, b] = blockOf(day);
+  return getMatchesAround(a, b);
+});
+
 export const isLive = (m: Match) => m.status === "IN_PLAY" || m.status === "PAUSED";
 export const isFinished = (m: Match) => m.status === "FINISHED" || m.status === "AWARDED";
 
