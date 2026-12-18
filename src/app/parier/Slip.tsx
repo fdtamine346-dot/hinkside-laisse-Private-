@@ -137,7 +137,7 @@ function quotes(
         !book ||
         !o ||
         !(o.price > 1) ||
-        !(Date.parse(updated) > now - 1800000)
+        !(Date.parse(updated) > (now || Date.now()) - 6 * 60 * 60 * 1000)
       )
         return [];
       const link = [o.link, market?.link, b.link].find((url) => {
@@ -196,33 +196,28 @@ export function Slip({
   const current = list.find((g) => g.id === focus) || list[0];
   const index = list.indexOf(current);
   const id = current?.id;
-  const codes = connected
-    ? [...new Set(list.map((g) => g.code))].join(",")
-    : "";
+  const code = connected ? current?.code : undefined;
   useEffect(() => {
-    if (!codes) return;
+    if (!code) return;
     const controller = new AbortController();
-    function refresh() {
-      for (const code of codes.split(","))
-        fetch("/parier/odds?code=" + encodeURIComponent(code), {
-          signal: controller.signal,
-        })
-          .then((r) => r.json())
-          .then((data) =>
-            setOdds((old) => ({
-              ...old,
-              [code]: Array.isArray(data) ? data : [],
-            })),
-          )
-          .catch(() => {});
-    }
-    refresh();
-    const timer = setInterval(refresh, 300000);
+    const delay = setTimeout(() => {
+      fetch("/parier/odds?code=" + encodeURIComponent(code), {
+        signal: controller.signal,
+      })
+        .then((r) => r.json())
+        .then((data) =>
+          setOdds((old) => ({
+            ...old,
+            [code]: Array.isArray(data) ? data : [],
+          })),
+        )
+        .catch(() => {});
+    }, 450);
     return () => {
-      clearInterval(timer);
+      clearTimeout(delay);
       controller.abort();
     };
-  }, [codes]);
+  }, [code]);
   const playerMarket = market === 1 || market === 2;
   useEffect(() => {
     if (!playerMarket || !id || players[id]) return;
@@ -269,11 +264,10 @@ export function Slip({
             setExtra((old) => ({ ...old, [requestKey]: data }));
         })
         .catch(() => {});
-    void refresh();
-    const timer = setInterval(refresh, 300000);
+    const delay = setTimeout(refresh, 600);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(delay);
     };
   }, [requestKey, league]);
   function prices(g: Game, m: number, v: string) {
@@ -399,7 +393,7 @@ export function Slip({
             {books[operator][0]} ·{" "}
             {!connected
               ? "Cotes indisponibles · Pronostics libres"
-              : "Cotes selon disponibilité · The Odds API · À vérifier chez l’opérateur"}
+              : "Cotes indicatives · Cache de 6 h · Vérifie le prix chez l’opérateur"}
           </p>
           {!list.length && <p>Aucun match à venir pour cette recherche.</p>}
           {list.map((g) => {
@@ -468,7 +462,9 @@ export function Slip({
                           {offers.length > 0 && (
                             <>
                               <b>{fmt(offers[0].price)}</b>
-                              <small>{offers[0].name}</small>
+                              <small>
+                                {offers[0].name} · {label(offers[0].updated)}
+                              </small>
                             </>
                           )}
                         </button>
