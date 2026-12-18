@@ -1,0 +1,132 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { Cake, Flag, Ruler, Shirt, FileSignature, Building2, Goal, Handshake, Timer, ShieldAlert, HeartPulse, Info, ChevronDown } from "lucide-react";
+import * as fd from "@/lib/providers/football-data";
+import * as af from "@/lib/providers/api-football";
+import { LEAGUE_COMPETITIONS, compName, isFinished } from "@/lib/data";
+import { MatchRow, Notice, SectionHead } from "@/components/football";
+import { Crest, Portrait } from "@/components/media";
+import { LocalTime, UpdatedAt } from "@/components/LocalTime";
+import { FollowPlayer } from "@/components/FollowPlayer";
+import { ThinkAIPanel } from "@/components/ThinkAIPanel";
+import { age, posFr } from "@/lib/text";
+
+export const revalidate = 3600;
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const r = await fd.getPerson(Number((await params).id));
+  return { title: r.ok ? r.data.name : "Joueur" };
+}
+
+function Line({ icon, label, value }: { icon: React.ReactNode; label: string; value?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-line/60 py-2.5 text-sm last:border-0">
+      <span className="text-muted">{icon}</span><span className="text-muted">{label}</span>
+      <span className="ml-auto text-right font-semibold">{value ?? <span className="font-normal text-muted">Non communiqué</span>}</span>
+    </div>
+  );
+}
+
+function Block({ title, icon, children, open }: { title: string; icon: React.ReactNode; children: React.ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="card group overflow-hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3.5 font-semibold">{icon}{title}<ChevronDown size={16} className="ml-auto text-muted transition group-open:rotate-180" /></summary>
+      <div className="px-4 pb-3">{children}</div>
+    </details>
+  );
+}
+
+export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
+  if (!Number.isInteger(id)) notFound();
+  const r = await fd.getPerson(id);
+  if (!r.ok) { if (r.reason === "not_found") notFound(); return <Notice title="Joueur indisponible" tone="warn">{r.message}</Notice>; }
+  const p = r.data;
+  const team = p.currentTeam;
+
+  // Statistiques de la saison : classement des buteurs du championnat du club (donnée officielle de la source)
+  const teamInfo = team ? await fd.getTeam(team.id) : null;
+  const league = teamInfo?.ok ? teamInfo.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
+  const [scorers, pm, photos] = await Promise.all([
+    league ? fd.getScorers(league.code, 100) : Promise.resolve(null),
+    fd.getPersonMatches(id, 10),
+    team && af.apiFootballEnabled() ? af.getSquadPhotos(team.name) : Promise.resolve(new Map()),
+  ]);
+  const seasonLine = scorers?.ok ? scorers.data.find((s) => s.player.id === id) : undefined;
+  const photo = af.matchPhoto(photos, p.name);
+  const recent = pm.ok ? pm.data.matches.filter(isFinished) : [];
+  const agg = pm.ok ? (pm.data.aggregations as Record<string, number> | null) : null;
+
+  return (
+    <div className="grid gap-6">
+      <header className="relative overflow-hidden rounded-[28px] border border-line bg-surface">
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-brand/15 via-transparent to-transparent" />
+        {team?.crest && <div className="pointer-events-none absolute -right-10 -top-10 opacity-[.06]"><Crest src={team.crest} name={team.name} size={360} /></div>}
+        <div className="relative grid gap-6 p-6 sm:grid-cols-[auto_1fr] sm:p-8">
+          <Portrait src={photo} name={p.name} size={148} ring />
+          <div className="flex flex-col justify-center gap-3">
+            {team && <Link href={`/club/${team.id}`} className="flex w-fit items-center gap-2 text-sm font-semibold text-ink-2 hover:text-accent"><Crest src={team.crest} name={team.name} size={22} />{team.name}{league ? ` · ${compName(league.code, league.name)}` : ""}</Link>}
+            <h1 className="font-display text-3xl font-bold sm:text-5xl">{p.name}</h1>
+            <div className="flex flex-wrap gap-2">
+              {p.position && <span className="chip">{posFr(p.position)}</span>}
+              {p.shirtNumber != null && <span className="chip">N° {p.shirtNumber}</span>}
+              {p.nationality && <span className="chip">{p.nationality}</span>}
+              {age(p.dateOfBirth) && <span className="chip">{age(p.dateOfBirth)} ans</span>}
+            </div>
+            <FollowPlayer id={p.id} name={p.name} teamId={team?.id} teamName={team?.shortName} crest={team?.crest} photo={photo} />
+          </div>
+        </div>
+        {seasonLine && (
+          <div className="relative grid grid-cols-2 border-t border-line sm:grid-cols-4">
+            {[["Buts", seasonLine.goals], ["Passes déc.", seasonLine.assists], ["Matchs", seasonLine.played], ["Penalties", seasonLine.penalties]].map(([l, v]) => (
+              <div key={l as string} className="border-line p-4 text-center [&:not(:last-child)]:border-r"><div className="font-display text-3xl font-bold tabular">{v ?? "—"}</div><div className="text-xs text-muted">{l} · {compName(league?.code)}</div></div>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+        <div className="grid content-start gap-3">
+          <Block title="Identité" icon={<Info size={16} className="text-accent" />} open>
+            <Line icon={<Cake size={15} />} label="Naissance" value={p.dateOfBirth ? <><LocalTime iso={p.dateOfBirth} mode="date" /> {new Date(p.dateOfBirth).getFullYear()} ({age(p.dateOfBirth)} ans)</> : undefined} />
+            <Line icon={<Flag size={15} />} label="Nationalité" value={p.nationality} />
+            <Line icon={<Shirt size={15} />} label="Poste" value={posFr(p.position)} />
+            <Line icon={<Ruler size={15} />} label="Taille / pied" value={undefined} />
+          </Block>
+          <Block title="Club et contrat" icon={<Building2 size={16} className="text-accent" />} open>
+            <Line icon={<Building2 size={15} />} label="Club actuel" value={team?.name} />
+            <Line icon={<FileSignature size={15} />} label="Arrivée" value={team?.contractStart} />
+            <Line icon={<FileSignature size={15} />} label="Fin de contrat" value={team?.contractUntil} />
+          </Block>
+          {agg && (
+            <Block title="Saison (matchs suivis par la source)" icon={<Goal size={16} className="text-accent" />} open>
+              <Line icon={<Timer size={15} />} label="Minutes jouées" value={agg.minutesPlayed} />
+              <Line icon={<Goal size={15} />} label="Buts" value={agg.goals} />
+              <Line icon={<Handshake size={15} />} label="Passes décisives" value={agg.assists} />
+              <Line icon={<ShieldAlert size={15} />} label="Cartons jaunes / rouges" value={agg.yellowCards != null ? `${agg.yellowCards} / ${agg.redCards ?? 0}` : undefined} />
+              <Line icon={<Timer size={15} />} label="Titularisations" value={agg.startingXI} />
+            </Block>
+          )}
+          <Block title="Santé publique" icon={<HeartPulse size={16} className="text-accent" />}>
+            <p className="py-2 text-sm text-muted">ThinkSide n&apos;affiche que les blessures communiquées officiellement par les clubs ou les fournisseurs de données. Aucun diagnostic n&apos;est estimé ni inventé. Cette rubrique s&apos;alimente avec API-Football.</p>
+          </Block>
+          <Block title="Sources" icon={<Info size={16} className="text-accent" />}>
+            <div className="py-2"><UpdatedAt iso={p.source.fetchedAt} provider={p.source.provider} /></div>
+            <p className="pb-2 text-xs text-muted">Statut des informations : <b>confirmé</b> (données officielles de la source). Portrait : {photo ? "API-Football (associé par club et nom)." : "aucun portrait autorisé disponible pour ce joueur."}</p>
+          </Block>
+        </div>
+
+        <div className="grid content-start gap-6">
+          <div className="card overflow-hidden">
+            <div className="px-4 pt-4"><SectionHead title="Derniers matchs" /></div>
+            {recent.length ? <div className="divide-y divide-line">{recent.slice(-8).reverse().map((m) => <MatchRow key={m.id} m={m} highlight={team?.id} />)}</div>
+              : <p className="p-4 text-sm text-muted">{pm.ok ? "Aucun match récent enregistré." : pm.message}</p>}
+          </div>
+          <ThinkAIPanel context={`Fiche du joueur ${p.name} (id ${p.id}), club actuel : ${team?.name ?? "inconnu"} (id ${team?.id ?? "?"}).`}
+            suggestions={[`Quel est le rôle de ${p.name.split(" ").slice(-1)[0]} dans son équipe ?`, `Comment évolue sa saison ?`, `Quelle concurrence a-t-il à son poste ?`]} />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,181 @@
+import "server-only";
+import { cache } from "react";
+import * as fd from "@/lib/providers/football-data";
+import * as af from "@/lib/providers/api-football";
+import { predict, type Prediction } from "@/lib/predict/engine";
+import { fold, levenshtein } from "@/lib/text";
+import type { DataResult, Injury, Match, Team, Transfer } from "@/lib/types";
+
+/**
+ * Couche de services : combine les fournisseurs et applique les règles métier.
+ * Les pages n'appellent que ces fonctions.
+ */
+
+export const LEAGUE_COMPETITIONS = new Set(["PL", "FL1", "PD", "SA", "BL1", "PPL", "DED", "ELC", "BSA"]);
+
+export const COMPETITION_META: Record<string, { name: string; country: string; order: number }> = {
+  CL: { name: "Ligue des champions", country: "Europe", order: 0 },
+  PL: { name: "Premier League", country: "Angleterre", order: 1 },
+  FL1: { name: "Ligue 1", country: "France", order: 2 },
+  PD: { name: "LaLiga", country: "Espagne", order: 3 },
+  SA: { name: "Serie A", country: "Italie", order: 4 },
+  BL1: { name: "Bundesliga", country: "Allemagne", order: 5 },
+  PPL: { name: "Liga Portugal", country: "Portugal", order: 6 },
+  DED: { name: "Eredivisie", country: "Pays-Bas", order: 7 },
+  ELC: { name: "Championship", country: "Angleterre", order: 8 },
+  BSA: { name: "Brasileirão", country: "Brésil", order: 9 },
+  EC: { name: "Euro", country: "Europe", order: 10 },
+  WC: { name: "Coupe du monde", country: "Monde", order: 11 },
+};
+
+export const compName = (code?: string, fallback?: string) => (code && COMPETITION_META[code]?.name) || fallback || code || "";
+
+export const dataStatus = () => ({
+  footballData: fd.isConfigured(),
+  apiFootball: af.apiFootballEnabled(),
+  ai: Boolean(process.env.ANTHROPIC_API_KEY),
+  mock: (process.env.FOOTBALL_DATA_BASE_URL || "").includes("localhost"),
+});
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+export function dayRange(offset: number) {
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + offset);
+  return iso(d);
+}
+
+export const getMatchesAround = cache(async (fromOffset: number, toOffset: number) =>
+  fd.getMatchesByDate(dayRange(fromOffset), dayRange(toOffset)));
+
+export const isLive = (m: Match) => m.status === "IN_PLAY" || m.status === "PAUSED";
+export const isFinished = (m: Match) => m.status === "FINISHED" || m.status === "AWARDED";
+
+export function sortByCompetition(matches: Match[]) {
+  const o = (m: Match) => COMPETITION_META[m.competition.code]?.order ?? 99;
+  return [...matches].sort((a, b) => o(a) - o(b) || a.utcDate.localeCompare(b.utcDate));
+}
+
+/** Match complet : football-data.org + enrichissement API-Football si disponible. */
+export const getMatchFull = cache(async (id: number) => {
+  const r = await fd.getMatch(id);
+  if (!r.ok) return r;
+  const match = r.data;
+  let injuries: Injury[] = [];
+  let stats: af.TeamStat[] = [];
+  const enrichedBy: string[] = [];
+  if (af.apiFootballEnabled()) {
+    const fx = await af.findFixtureId(match.utcDate, match.home.name, match.away.name);
+    if (fx) {
+      const sides = { home: match.home, away: match.away };
+      const [lineups, events, inj, st] = await Promise.all([af.getLineups(fx, sides), af.getEvents(fx, sides), af.getFixtureInjuries(fx, sides), af.getStatistics(fx, match.home.name)]);
+      if (lineups.length) { match.lineups = lineups; enrichedBy.push("compositions"); }
+      if (events.length) { match.events = events; enrichedBy.push("événements"); }
+      injuries = inj; stats = st;
+    }
+  }
+  return { ok: true as const, data: { match, injuries, stats, enrichedBy } };
+});
+
+/** Prédiction ThinkPredict pour un match de championnat. */
+export async function getPrediction(match: Match): Promise<DataResult<Prediction>> {
+  if (!LEAGUE_COMPETITIONS.has(match.competition.code)) {
+    return { ok: false, reason: "plan_restricted", message: "Le modèle v1 couvre les matchs de championnat. Les coupes européennes demandent un modèle inter-ligues (prévu en v2)." };
+  }
+  const s = await fd.getStandings(match.competition.code);
+  if (!s.ok) return s;
+  const find = (rows: typeof s.data.total, id: number) => rows.find((r) => r.team.id === id);
+  const H = find(s.data.home, match.home.id), A = find(s.data.away, match.away.id);
+  if (!H || !A) return { ok: false, reason: "not_found", message: "Classements domicile/extérieur indisponibles pour ces équipes." };
+  try {
+    return {
+      ok: true,
+      data: predict({
+        homeName: match.home.shortName, awayName: match.away.shortName,
+        homeAtHome: H, awayAway: A, leagueHome: s.data.home, leagueAway: s.data.away,
+        homeTotal: find(s.data.total, match.home.id), awayTotal: find(s.data.total, match.away.id),
+      }),
+    };
+  } catch (e) {
+    return { ok: false, reason: "not_found", message: (e as Error).message };
+  }
+}
+
+/** Page club : fiche + calendrier + enrichissements. */
+export const getTeamFull = cache(async (id: number) => {
+  const t = await fd.getTeam(id);
+  if (!t.ok) return t;
+  const team: Team = t.data;
+  const [matches, photos] = await Promise.all([
+    fd.getTeamMatches(id),
+    af.apiFootballEnabled() ? af.getSquadPhotos(team.name) : Promise.resolve(new Map()),
+  ]);
+  for (const p of team.squad) p.photo = af.matchPhoto(photos, p.name);
+  let transfers: Transfer[] = [], injuries: Injury[] = [];
+  if (af.apiFootballEnabled()) {
+    const season = new Date().getUTCMonth() >= 6 ? new Date().getUTCFullYear() : new Date().getUTCFullYear() - 1;
+    [transfers, injuries] = await Promise.all([af.getTeamTransfers(team.name, team), af.getTeamInjuries(team.name, team, season)]);
+  }
+  const league = team.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code));
+  const standings = league ? await fd.getStandings(league.code) : null;
+  return {
+    ok: true as const,
+    data: { team, matches: matches.ok ? matches.data : [], matchesError: matches.ok ? null : matches.message, transfers, injuries, league, standings: standings?.ok ? standings.data : null },
+  };
+});
+
+// ---------- Index de recherche ----------
+export type SearchItem = {
+  kind: "player" | "team" | "competition";
+  id: number | string;
+  name: string;
+  sub: string; // club, pays…
+  crest?: string;
+  teamId?: number;
+  position?: string;
+  nationality?: string;
+  key: string; // nom normalisé
+};
+
+let indexCache: { at: number; items: SearchItem[]; partial: boolean } | null = null;
+
+export async function getSearchIndex() {
+  if (indexCache && Date.now() - indexCache.at < 12 * 3600_000) return indexCache;
+  const items: SearchItem[] = Object.entries(COMPETITION_META).map(([code, m]) => ({
+    kind: "competition", id: code, name: m.name, sub: m.country, key: fold(`${m.name} ${code}`),
+  }));
+  let partial = false;
+  // Séquentiel : respecte la limite de 10 requêtes/minute de l'offre gratuite.
+  for (const code of fd.DOMESTIC_FOR_INDEX) {
+    const r = await fd.getCompetitionTeams(code);
+    if (!r.ok) { partial = true; continue; }
+    for (const t of r.data.teams) {
+      items.push({ kind: "team", id: t.id, name: t.name, sub: compName(code, r.data.competition.name), crest: t.crest, key: fold(`${t.name} ${t.shortName} ${t.tla ?? ""}`) });
+      for (const p of t.squad) {
+        items.push({ kind: "player", id: p.id, name: p.name, sub: t.shortName, crest: t.crest, teamId: t.id, position: p.position, nationality: p.nationality, key: fold(p.name) });
+      }
+    }
+  }
+  // Un index incomplet n'est gardé que 10 minutes, pour réessayer rapidement.
+  indexCache = { at: partial ? Date.now() - 12 * 3600_000 + 600_000 : Date.now(), items, partial };
+  return indexCache;
+}
+
+export function searchItems(items: SearchItem[], q: string, kinds?: SearchItem["kind"][], limit = 12) {
+  const query = fold(q).replace(/[^a-z0-9 ]/g, " ").trim();
+  if (query.length < 2) return [];
+  const terms = query.split(/\s+/);
+  const scored: { item: SearchItem; s: number }[] = [];
+  for (const item of items) {
+    if (kinds && !kinds.includes(item.kind)) continue;
+    const words = item.key.split(/[\s-]+/);
+    let s = 0;
+    for (const t of terms) {
+      if (item.key.startsWith(t)) s += 6;
+      else if (words.some((w) => w.startsWith(t))) s += 5;
+      else if (item.key.includes(t)) s += 3;
+      else if (t.length >= 4 && words.some((w) => levenshtein(w, t, 2) <= (t.length > 6 ? 2 : 1))) s += 2;
+      else { s = 0; break; }
+    }
+    if (s > 0) scored.push({ item, s: s + (item.kind === "team" ? 1.5 : item.kind === "competition" ? 1 : 0) });
+  }
+  return scored.sort((a, b) => b.s - a.s || a.item.name.length - b.item.name.length).slice(0, limit).map((x) => x.item);
+}

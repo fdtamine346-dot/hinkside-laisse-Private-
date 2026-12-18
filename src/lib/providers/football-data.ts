@@ -1,0 +1,250 @@
+import "server-only";
+import type {
+  CompetitionRef, DataResult, Match, MatchEvent, MatchStatus, Lineup, Person, Scorer,
+  SquadPlayer, StandingRow, Standings, Team, TeamRef,
+} from "@/lib/types";
+
+/**
+ * Adaptateur football-data.org (API v4).
+ * Offre gratuite : 12 compétitions majeures, saison en cours, 10 requêtes/minute.
+ * La clé reste côté serveur (variable FOOTBALL_DATA_KEY), jamais dans le navigateur.
+ */
+
+const PROVIDER = "football-data.org";
+const BASE = process.env.FOOTBALL_DATA_BASE_URL || "https://api.football-data.org/v4";
+const KEY = process.env.FOOTBALL_DATA_KEY;
+const PER_MIN = Number(process.env.FOOTBALL_DATA_RATE_PER_MIN || 10);
+
+export const FREE_COMPETITIONS = ["PL", "FL1", "PD", "SA", "BL1", "CL", "PPL", "DED", "ELC", "BSA", "EC", "WC"] as const;
+export const DOMESTIC_FOR_INDEX = ["PL", "FL1", "PD", "SA", "BL1", "PPL", "DED", "ELC", "BSA"] as const;
+
+export function isConfigured() {
+  return Boolean(KEY) || BASE.includes("localhost") || BASE.includes("127.0.0.1");
+}
+
+// --- Limiteur de débit (fenêtre glissante d'une minute, par instance serveur) ---
+const stamps: number[] = [];
+async function throttle() {
+  for (;;) {
+    const now = Date.now();
+    while (stamps.length && now - stamps[0] > 60_000) stamps.shift();
+    if (stamps.length < PER_MIN) { stamps.push(now); return; }
+    const wait = 60_000 - (now - stamps[0]) + 50;
+    if (wait > 15_000) throw new RateLimited();
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+class RateLimited extends Error {}
+
+async function get<T>(path: string, revalidate: number): Promise<DataResult<T>> {
+  if (!isConfigured()) {
+    return { ok: false, reason: "not_configured", message: "Clé football-data.org absente (FOOTBALL_DATA_KEY)." };
+  }
+  try {
+    await throttle();
+    const res = await fetch(`${BASE}${path}`, {
+      headers: KEY ? { "X-Auth-Token": KEY } : {},
+      next: { revalidate, tags: ["football-data"] },
+    });
+    if (res.status === 429) return { ok: false, reason: "rate_limited", message: "Limite de requêtes atteinte, réessayez dans une minute." };
+    if (res.status === 403) return { ok: false, reason: "plan_restricted", message: "Donnée non incluse dans l'offre actuelle du fournisseur." };
+    if (res.status === 404) return { ok: false, reason: "not_found", message: "Élément introuvable." };
+    if (!res.ok) return { ok: false, reason: "upstream_error", message: `Fournisseur indisponible (HTTP ${res.status}).` };
+    return { ok: true, data: (await res.json()) as T };
+  } catch (e) {
+    if (e instanceof RateLimited) return { ok: false, reason: "rate_limited", message: "Trop de requêtes simultanées, réessayez dans un instant." };
+    console.error("[football-data]", path, e);
+    return { ok: false, reason: "upstream_error", message: "Impossible de joindre le fournisseur de données." };
+  }
+}
+
+function map<A, B>(r: DataResult<A>, fn: (a: A) => B): DataResult<B> {
+  return r.ok ? { ok: true, data: fn(r.data) } : r;
+}
+
+const src = () => ({ provider: PROVIDER, fetchedAt: new Date().toISOString() });
+
+// ---------- Normalisation ----------
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const team = (t: any): TeamRef => ({
+  id: t?.id ?? 0,
+  name: t?.name ?? "Équipe à déterminer",
+  shortName: t?.shortName || t?.name || "À déterminer",
+  tla: t?.tla ?? undefined,
+  crest: t?.crest ?? undefined,
+});
+
+const comp = (c: any, area?: any): CompetitionRef => ({
+  id: c?.id, code: c?.code, name: c?.name, emblem: c?.emblem ?? undefined,
+  area: area?.name, areaFlag: area?.flag ?? undefined,
+});
+
+function events(m: any): MatchEvent[] {
+  const ev: MatchEvent[] = [];
+  for (const g of m.goals ?? []) {
+    ev.push({
+      minute: g.minute, extra: g.injuryTime, teamId: g.team?.id,
+      type: g.type === "OWN" ? "OWN_GOAL" : g.type === "PENALTY" ? "PENALTY" : "GOAL",
+      player: g.scorer?.name, playerId: g.scorer?.id, related: g.assist?.name,
+    });
+  }
+  for (const b of m.bookings ?? []) {
+    ev.push({ minute: b.minute, teamId: b.team?.id, type: b.card === "YELLOW" ? "YELLOW" : "RED", player: b.player?.name, playerId: b.player?.id });
+  }
+  for (const s of m.substitutions ?? []) {
+    ev.push({ minute: s.minute, teamId: s.team?.id, type: "SUB", player: s.playerIn?.name, playerId: s.playerIn?.id, related: s.playerOut?.name });
+  }
+  return ev.sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
+}
+
+function lineup(side: any, fetchedAt: string): Lineup | null {
+  if (!side?.lineup?.length) return null;
+  return {
+    teamId: side.id,
+    formation: side.formation ?? undefined,
+    coach: side.coach?.name,
+    startXI: side.lineup.map((p: any) => ({ id: p.id, name: p.name, number: p.shirtNumber, position: p.position })),
+    bench: (side.bench ?? []).map((p: any) => ({ id: p.id, name: p.name, number: p.shirtNumber, position: p.position })),
+    status: "official",
+    updatedAt: fetchedAt,
+    provider: PROVIDER,
+  };
+}
+
+export function normalizeMatch(m: any): Match {
+  const s = src();
+  const ft = m.score?.fullTime ?? {};
+  const ht = m.score?.halfTime ?? {};
+  const pens = m.score?.penalties ?? {};
+  const ref = (m.referees ?? []).find((r: any) => r.type === "REFEREE") ?? m.referees?.[0];
+  return {
+    id: m.id,
+    utcDate: m.utcDate,
+    status: m.status as MatchStatus,
+    minute: m.minute ?? null,
+    matchday: m.matchday,
+    stage: m.stage,
+    competition: comp(m.competition, m.area),
+    home: team(m.homeTeam),
+    away: team(m.awayTeam),
+    score: {
+      home: ft.home ?? null, away: ft.away ?? null,
+      halfHome: ht.home ?? null, halfAway: ht.away ?? null,
+      duration: m.score?.duration, penHome: pens.home ?? null, penAway: pens.away ?? null,
+    },
+    venue: m.venue ?? undefined,
+    referee: ref?.name,
+    events: events(m),
+    lineups: [lineup(m.homeTeam, s.fetchedAt), lineup(m.awayTeam, s.fetchedAt)].filter(Boolean) as Lineup[],
+    source: s,
+  };
+}
+
+const row = (r: any): StandingRow => ({
+  position: r.position, team: team(r.team), played: r.playedGames, won: r.won, draw: r.draw, lost: r.lost,
+  goalsFor: r.goalsFor, goalsAgainst: r.goalsAgainst, goalDifference: r.goalDifference, points: r.points,
+  form: r.form ?? undefined,
+});
+
+// ---------- Requêtes publiques ----------
+const LIVE = 30; // secondes de cache pour les données de match
+const DAY = 86_400;
+
+export async function getMatchesByDate(dateFrom: string, dateTo: string) {
+  const r = await get<any>(`/matches?dateFrom=${dateFrom}&dateTo=${dateTo}`, LIVE);
+  return map(r, (d) => (d.matches ?? []).map(normalizeMatch) as Match[]);
+}
+
+export async function getMatch(id: number) {
+  const r = await get<any>(`/matches/${id}`, LIVE);
+  return map(r, (d) => normalizeMatch(d));
+}
+
+export async function getHeadToHead(id: number, limit = 8) {
+  const r = await get<any>(`/matches/${id}/head2head?limit=${limit}`, DAY);
+  return map(r, (d) => (d.matches ?? []).map(normalizeMatch) as Match[]);
+}
+
+export async function getStandings(code: string) {
+  const r = await get<any>(`/competitions/${code}/standings`, 600);
+  return map(r, (d): Standings => {
+    const all = d.standings ?? [];
+    const pick = (type: string) => (all.find((s: any) => s.type === type && !s.group)?.table ?? []).map(row);
+    const groups = all.filter((s: any) => s.type === "TOTAL" && s.group)
+      .map((s: any) => ({ name: String(s.group).replace("GROUP_", "Groupe "), rows: s.table.map(row) }));
+    return {
+      competition: comp(d.competition, d.area),
+      season: d.season?.startDate ? `${d.season.startDate.slice(0, 4)}-${d.season.endDate?.slice(2, 4)}` : undefined,
+      total: pick("TOTAL"), home: pick("HOME"), away: pick("AWAY"),
+      groups: groups.length ? groups : undefined,
+      source: src(),
+    };
+  });
+}
+
+export async function getScorers(code: string, limit = 20) {
+  const r = await get<any>(`/competitions/${code}/scorers?limit=${limit}`, 3600);
+  return map(r, (d) => (d.scorers ?? []).map((s: any): Scorer => ({
+    player: { id: s.player?.id, name: s.player?.name, nationality: s.player?.nationality, position: s.player?.section ?? s.player?.position },
+    team: team(s.team), played: s.playedMatches ?? null, goals: s.goals ?? 0, assists: s.assists ?? null, penalties: s.penalties ?? null,
+  })) as Scorer[]);
+}
+
+export async function getCompetitionMatches(code: string, params = "") {
+  const r = await get<any>(`/competitions/${code}/matches${params}`, 300);
+  return map(r, (d) => (d.matches ?? []).map(normalizeMatch) as Match[]);
+}
+
+const squadPlayer = (p: any): SquadPlayer => ({
+  id: p.id, name: p.name, position: p.position ?? undefined, dateOfBirth: p.dateOfBirth ?? undefined,
+  nationality: p.nationality ?? undefined, shirtNumber: p.shirtNumber ?? null,
+});
+
+function normalizeTeam(t: any): Team {
+  return {
+    ...team(t),
+    founded: t.founded ?? null, venue: t.venue ?? undefined, address: t.address ?? undefined,
+    website: t.website ?? undefined, clubColors: t.clubColors ?? undefined, area: t.area?.name,
+    coach: t.coach?.name ? { id: t.coach.id, name: t.coach.name, nationality: t.coach.nationality } : null,
+    squad: (t.squad ?? []).map(squadPlayer),
+    competitions: (t.runningCompetitions ?? []).map((c: any) => comp(c)),
+    source: src(),
+  };
+}
+
+export async function getTeam(id: number) {
+  const r = await get<any>(`/teams/${id}`, DAY);
+  return map(r, normalizeTeam);
+}
+
+export async function getTeamMatches(id: number, params = "") {
+  const r = await get<any>(`/teams/${id}/matches${params}`, 300);
+  return map(r, (d) => (d.matches ?? []).map(normalizeMatch) as Match[]);
+}
+
+export async function getCompetitionTeams(code: string) {
+  const r = await get<any>(`/competitions/${code}/teams`, DAY);
+  return map(r, (d) => ({ competition: comp(d.competition, d.area), teams: (d.teams ?? []).map(normalizeTeam) as Team[] }));
+}
+
+export async function getPerson(id: number) {
+  const r = await get<any>(`/persons/${id}`, DAY);
+  return map(r, (p): Person => ({
+    id: p.id, name: p.name, firstName: p.firstName ?? undefined, lastName: p.lastName ?? undefined,
+    dateOfBirth: p.dateOfBirth ?? undefined, nationality: p.nationality ?? undefined,
+    position: p.position ?? undefined, section: p.section ?? undefined, shirtNumber: p.shirtNumber ?? null,
+    currentTeam: p.currentTeam ? {
+      ...team(p.currentTeam), area: p.currentTeam.area?.name,
+      contractStart: p.currentTeam.contract?.start ?? undefined, contractUntil: p.currentTeam.contract?.until ?? undefined,
+    } : null,
+    source: src(),
+  }));
+}
+
+export async function getPersonMatches(id: number, limit = 10) {
+  const r = await get<any>(`/persons/${id}/matches?limit=${limit}`, 3600);
+  return map(r, (d) => ({
+    matches: (d.matches ?? []).map(normalizeMatch) as Match[],
+    aggregations: d.aggregations ?? null,
+  }));
+}

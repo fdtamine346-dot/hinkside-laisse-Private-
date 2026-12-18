@@ -1,0 +1,84 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { COMPETITION_META, compName, dataStatus, dayRange, isLive, sortByCompetition } from "@/lib/data";
+import * as fd from "@/lib/providers/football-data";
+import { MatchRow, Notice } from "@/components/football";
+import { Crest } from "@/components/media";
+import { SetupNotice } from "@/components/SetupNotice";
+import type { Match } from "@/lib/types";
+
+export const metadata: Metadata = { title: "ThinkLive — centre de matchs" };
+export const revalidate = 30;
+
+const DAYS_FR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+
+export default async function Live({ searchParams }: { searchParams: Promise<{ day?: string; comp?: string; live?: string }> }) {
+  if (!dataStatus().footballData) return <SetupNotice />;
+  const sp = await searchParams;
+  const day = Math.max(-14, Math.min(14, Number(sp.day ?? 0) || 0));
+  const comp = sp.comp && COMPETITION_META[sp.comp] ? sp.comp : undefined;
+  const liveOnly = sp.live === "1";
+  const date = dayRange(day);
+  const r = await fd.getMatchesByDate(date, dayRange(day + 1));
+  let matches: Match[] = r.ok ? r.data.filter((m) => m.utcDate.slice(0, 10) === date) : [];
+  const compsToday = [...new Set(matches.map((m) => m.competition.code))];
+  if (comp) matches = matches.filter((m) => m.competition.code === comp);
+  if (liveOnly) matches = matches.filter(isLive);
+  const groups = new Map<string, Match[]>();
+  for (const m of sortByCompetition(matches)) (groups.get(m.competition.code) ?? groups.set(m.competition.code, []).get(m.competition.code)!).push(m);
+
+  const q = (p: Record<string, string | number | undefined>) => {
+    const s = new URLSearchParams();
+    const all = { day, comp, live: liveOnly ? "1" : undefined, ...p };
+    for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== "" && !(k === "day" && v === 0)) s.set(k, String(v));
+    return `/live${s.toString() ? `?${s}` : ""}`;
+  };
+
+  return (
+    <div className="grid gap-6">
+      <div>
+        <div className="text-[11px] font-bold uppercase tracking-[.14em] text-accent">ThinkLive</div>
+        <h1 className="font-display text-3xl font-bold">Centre de matchs</h1>
+      </div>
+
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+        {Array.from({ length: 15 }, (_, i) => i + Math.max(-14, day - 3)).filter((o) => o <= 14).map((o) => {
+          const d = new Date(`${dayRange(o)}T12:00:00Z`);
+          return (
+            <Link key={o} href={q({ day: o })}
+              className={`flex min-w-[64px] flex-col items-center rounded-2xl px-3 py-2 text-center ${o === day ? "bg-night text-white dark:bg-brand dark:text-night" : "bg-surface hover:bg-surface-2"}`}>
+              <span className="text-[11px] uppercase opacity-70">{o === 0 ? "auj." : o === -1 ? "hier" : o === 1 ? "dem." : DAYS_FR[d.getUTCDay()]}</span>
+              <span className="font-display text-lg font-bold tabular">{d.getUTCDate()}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={q({ comp: undefined })} className={`chip !px-3 !py-1.5 ${!comp ? "!bg-night !text-white dark:!bg-brand dark:!text-night" : ""}`}>Toutes</Link>
+        {Object.keys(COMPETITION_META).filter((c) => compsToday.includes(c) || c === comp).map((c) => (
+          <Link key={c} href={q({ comp: c })} className={`chip !px-3 !py-1.5 ${comp === c ? "!bg-night !text-white dark:!bg-brand dark:!text-night" : ""}`}>{compName(c)}</Link>
+        ))}
+        <Link href={q({ live: liveOnly ? undefined : "1" })} className={`chip ml-auto !px-3 !py-1.5 ${liveOnly ? "!bg-live !text-white" : ""}`}><span className="live-dot" />En direct</Link>
+      </div>
+
+      {!r.ok && <Notice title="Calendrier momentanément indisponible" tone="warn">{r.message}</Notice>}
+      {r.ok && groups.size === 0 && (
+        <div className="card p-10 text-center text-muted">{liveOnly ? "Aucun match en direct en ce moment." : "Aucun match ce jour-là dans les compétitions couvertes."}</div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[...groups.entries()].map(([code, ms]) => (
+          <div key={code} className="card overflow-hidden">
+            <Link href={`/competition/${code}`} className="flex items-center gap-2.5 border-b border-line px-4 py-3 hover:bg-surface-2">
+              <Crest src={ms[0].competition.emblem} name={ms[0].competition.name} size={22} />
+              <span className="font-semibold">{compName(code, ms[0].competition.name)}</span>
+              <span className="text-xs text-muted">{COMPETITION_META[code]?.country}</span>
+            </Link>
+            <div className="divide-y divide-line">{ms.map((m) => <MatchRow key={m.id} m={m} />)}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted">Journées calculées en temps universel (UTC) ; heures de coup d&apos;envoi affichées dans votre fuseau horaire. Source : football-data.org.</p>
+    </div>
+  );
+}

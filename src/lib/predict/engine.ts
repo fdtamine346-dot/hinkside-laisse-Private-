@@ -1,0 +1,163 @@
+// ThinkPredict — modèle statistique de prédiction.
+// Méthode : modèle de Poisson bivarié avec correction de Dixon-Coles (1997) sur
+// les petits scores. Forces offensives/défensives calculées à partir des tableaux
+// domicile/extérieur de la saison en cours, régularisées vers la moyenne de la
+// ligue (prior bayésien) pour éviter les conclusions hâtives en début de saison.
+// Ajustement de forme léger et plafonné. Fonction pure : aucune donnée inventée,
+// tout provient des entrées.
+
+import type { StandingRow } from "@/lib/types";
+
+export type PredictInput = {
+  homeName: string;
+  awayName: string;
+  homeAtHome: StandingRow; // ligne du tableau DOMICILE de l'équipe qui reçoit
+  awayAway: StandingRow; // ligne du tableau EXTÉRIEUR de l'équipe en déplacement
+  leagueHome: StandingRow[]; // tableau domicile complet
+  leagueAway: StandingRow[]; // tableau extérieur complet
+  homeTotal?: StandingRow;
+  awayTotal?: StandingRow;
+};
+
+export type Factor = { label: string; side: "home" | "away" | "neutral"; impact: "fort" | "modéré" | "léger"; detail: string };
+
+export type Prediction = {
+  pHome: number;
+  pDraw: number;
+  pAway: number;
+  lambdaHome: number;
+  lambdaAway: number;
+  expectedGoals: number;
+  over25: number;
+  btts: number;
+  topScores: { home: number; away: number; p: number }[];
+  confidence: "faible" | "moyenne" | "bonne";
+  sample: number;
+  factors: Factor[];
+  model: string;
+  computedAt: string;
+};
+
+const PRIOR_GAMES = 4; // poids du prior (en matchs) vers la moyenne de la ligue
+const RHO = -0.08; // corrélation Dixon-Coles typique des grands championnats
+const MAX_GOALS = 9;
+
+const sum = (rows: StandingRow[], f: (r: StandingRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+
+function factorial(n: number) { let f = 1; for (let i = 2; i <= n; i++) f *= i; return f; }
+export const poisson = (k: number, l: number) => (Math.exp(-l) * Math.pow(l, k)) / factorial(k);
+
+function tau(x: number, y: number, lh: number, la: number, rho: number) {
+  if (x === 0 && y === 0) return 1 - lh * la * rho;
+  if (x === 0 && y === 1) return 1 + lh * rho;
+  if (x === 1 && y === 0) return 1 + la * rho;
+  if (x === 1 && y === 1) return 1 - rho;
+  return 1;
+}
+
+/** Points par match sur la forme récente ("W,D,L,..." → 3/1/0). */
+export function formPpg(form?: string) {
+  if (!form) return null;
+  const r = form.split(/[,\s]*/).filter((c) => /^[WDL]$/.test(c));
+  if (!r.length) return null;
+  return r.reduce((a, c) => a + (c === "W" ? 3 : c === "D" ? 1 : 0), 0) / r.length;
+}
+
+const shrink = (value: number, games: number, mean: number) => (value + PRIOR_GAMES * mean) / (games + PRIOR_GAMES);
+
+export function scoreMatrix(lh: number, la: number, rho = RHO) {
+  const m: number[][] = [];
+  let total = 0;
+  for (let i = 0; i <= MAX_GOALS; i++) {
+    m[i] = [];
+    for (let j = 0; j <= MAX_GOALS; j++) {
+      const p = Math.max(0, poisson(i, lh) * poisson(j, la) * tau(i, j, lh, la, rho));
+      m[i][j] = p; total += p;
+    }
+  }
+  for (const r of m) for (let j = 0; j < r.length; j++) r[j] /= total; // normalisation
+  return m;
+}
+
+export function predict(input: PredictInput, now = new Date()): Prediction {
+  const { homeAtHome: H, awayAway: A, leagueHome, leagueAway } = input;
+  const gamesHome = sum(leagueHome, (r) => r.played);
+  const gamesAway = sum(leagueAway, (r) => r.played);
+  if (!gamesHome || !gamesAway) throw new Error("Pas assez de matchs joués dans la ligue pour calculer un modèle.");
+
+  const avgHomeGoals = sum(leagueHome, (r) => r.goalsFor) / gamesHome; // buts marqués par l'équipe qui reçoit
+  const avgAwayGoals = sum(leagueAway, (r) => r.goalsFor) / gamesAway; // buts marqués par l'équipe en déplacement
+
+  // Forces relatives (1 = moyenne de la ligue)
+  const homeAtt = shrink(H.goalsFor, H.played, avgHomeGoals) / avgHomeGoals;
+  const homeDef = shrink(H.goalsAgainst, H.played, avgAwayGoals) / avgAwayGoals;
+  const awayAtt = shrink(A.goalsFor, A.played, avgAwayGoals) / avgAwayGoals;
+  const awayDef = shrink(A.goalsAgainst, A.played, avgHomeGoals) / avgHomeGoals;
+
+  let lh = avgHomeGoals * homeAtt * awayDef;
+  let la = avgAwayGoals * awayAtt * homeDef;
+
+  const factors: Factor[] = [];
+
+  // Ajustement de forme récente (±8 % maximum)
+  const fh = formPpg(input.homeTotal?.form), fa = formPpg(input.awayTotal?.form);
+  const seasonPpg = (r?: StandingRow) => (r && r.played ? r.points / r.played : null);
+  const adj = (form: number | null, season: number | null) =>
+    form === null || season === null ? 1 : Math.min(1.08, Math.max(0.92, 1 + 0.05 * (form - season)));
+  const ah = adj(fh, seasonPpg(input.homeTotal)), aa = adj(fa, seasonPpg(input.awayTotal));
+  lh *= ah; la *= aa;
+
+  const m = scoreMatrix(lh, la);
+  let pHome = 0, pDraw = 0, pAway = 0, over25 = 0, btts = 0;
+  const scores: { home: number; away: number; p: number }[] = [];
+  m.forEach((row, i) => row.forEach((p, j) => {
+    if (i > j) pHome += p; else if (i === j) pDraw += p; else pAway += p;
+    if (i + j > 2) over25 += p;
+    if (i > 0 && j > 0) btts += p;
+    scores.push({ home: i, away: j, p });
+  }));
+  scores.sort((a, b) => b.p - a.p);
+
+  // ---- Explication des facteurs (dérivée des chiffres, pas inventée) ----
+  const pct = (x: number) => `${x > 1 ? "+" : ""}${Math.round((x - 1) * 100)} %`;
+  const impact = (x: number): Factor["impact"] => (Math.abs(x - 1) > 0.3 ? "fort" : Math.abs(x - 1) > 0.12 ? "modéré" : "léger");
+  factors.push({
+    label: `Attaque de ${input.homeName} à domicile`, side: homeAtt >= 1 ? "home" : "away", impact: impact(homeAtt),
+    detail: `${H.goalsFor} buts en ${H.played} matchs à domicile, soit ${pct(homeAtt)} par rapport à la moyenne de la ligue.`,
+  });
+  factors.push({
+    label: `Défense de ${input.awayName} à l'extérieur`, side: awayDef <= 1 ? "away" : "home", impact: impact(awayDef),
+    detail: `${A.goalsAgainst} buts encaissés en ${A.played} déplacements (${pct(awayDef)} vs moyenne).`,
+  });
+  factors.push({
+    label: `Attaque de ${input.awayName} à l'extérieur`, side: awayAtt >= 1 ? "away" : "home", impact: impact(awayAtt),
+    detail: `${A.goalsFor} buts en ${A.played} déplacements (${pct(awayAtt)} vs moyenne).`,
+  });
+  factors.push({
+    label: `Défense de ${input.homeName} à domicile`, side: homeDef <= 1 ? "home" : "away", impact: impact(homeDef),
+    detail: `${H.goalsAgainst} buts encaissés en ${H.played} matchs à domicile (${pct(homeDef)} vs moyenne).`,
+  });
+  factors.push({
+    label: "Avantage du terrain (ligue)", side: "home", impact: avgHomeGoals / avgAwayGoals > 1.25 ? "modéré" : "léger",
+    detail: `Dans ce championnat, l'équipe qui reçoit marque en moyenne ${avgHomeGoals.toFixed(2)} buts contre ${avgAwayGoals.toFixed(2)} pour le visiteur.`,
+  });
+  if (ah !== 1 || aa !== 1) {
+    factors.push({
+      label: "Forme récente", side: ah - aa > 0.01 ? "home" : aa - ah > 0.01 ? "away" : "neutral", impact: "léger",
+      detail: `Ajustement plafonné à ±8 % : ${input.homeName} ${pct(ah)}, ${input.awayName} ${pct(aa)} (5 derniers matchs comparés à la moyenne de la saison).`,
+    });
+  }
+
+  const sample = Math.min(H.played, A.played);
+  return {
+    pHome, pDraw, pAway,
+    lambdaHome: lh, lambdaAway: la, expectedGoals: lh + la,
+    over25, btts,
+    topScores: scores.slice(0, 5),
+    confidence: sample < 5 ? "faible" : sample < 10 ? "moyenne" : "bonne",
+    sample,
+    factors,
+    model: "Poisson + Dixon-Coles, forces domicile/extérieur régularisées (v1)",
+    computedAt: now.toISOString(),
+  };
+}

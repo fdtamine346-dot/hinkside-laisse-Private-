@@ -1,0 +1,66 @@
+"use client";
+import { useEffect, useState, useCallback } from "react";
+
+// Préférences MySide. Stockées dans le navigateur (localStorage) dans cette version ;
+// la synchronisation entre appareils passera par un compte (Supabase, voir README).
+
+export type FollowedClub = { id: number; name: string; crest?: string };
+export type FollowedPlayer = { id: number; name: string; teamId?: number; teamName?: string; crest?: string; photo?: string };
+
+export type MySidePrefs = {
+  displayName: string;
+  avatar: string; // emoji ou initiales
+  clubs: FollowedClub[]; // le premier = club de cœur
+  players: FollowedPlayer[]; // le premier = joueur préféré
+  competitions: string[];
+  accent: string;
+  theme: "light" | "dark" | "system";
+  expert: boolean; // ThinkSimple : mode simple / expert
+  noSpoiler: boolean;
+};
+
+export const DEFAULT_PREFS: MySidePrefs = {
+  displayName: "", avatar: "⚽", clubs: [], players: [], competitions: ["CL", "PL", "FL1", "PD"],
+  accent: "#087C56", theme: "system", expert: false, noSpoiler: false,
+};
+
+const KEY = "thinkside.myside.v1";
+const EVT = "thinkside:prefs";
+
+export function readPrefs(): MySidePrefs {
+  if (typeof window === "undefined") return DEFAULT_PREFS;
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
+  } catch { return DEFAULT_PREFS; }
+}
+
+export function writePrefs(p: MySidePrefs) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+  window.dispatchEvent(new Event(EVT));
+}
+
+export function useMySide() {
+  const [prefs, setPrefs] = useState<MySidePrefs>(DEFAULT_PREFS);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const sync = () => setPrefs(readPrefs());
+    sync(); setReady(true);
+    window.addEventListener(EVT, sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(EVT, sync); window.removeEventListener("storage", sync); };
+  }, []);
+  const update = useCallback((patch: Partial<MySidePrefs> | ((p: MySidePrefs) => Partial<MySidePrefs>)) => {
+    const cur = readPrefs();
+    const next = { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) };
+    writePrefs(next);
+  }, []);
+  return { prefs, update, ready };
+}
+
+export function applyTheme(p: MySidePrefs) {
+  const dark = p.theme === "dark" || (p.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  if (!dark) document.documentElement.style.setProperty("--accent", p.accent);
+  else document.documentElement.style.removeProperty("--accent");
+}

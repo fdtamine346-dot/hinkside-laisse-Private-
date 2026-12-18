@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/space-grotesk";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f5f6f7;
+  --surface: #ffffff;
+  --surface-2: #f0f2f4;
+  --ink: #090e16;
+  --ink-2: #3d4654;
+  --muted: #6b7480;
+  --line: #e4e7eb;
+  --brand: #45efb0;
+  --brand-deep: #087c56;
+  --accent: #087c56; /* personnalisable via MySide */
+  --live: #e5373a;
+}
+
+.dark {
+  --bg: #090e16;
+  --surface: #111824;
+  --surface-2: #182131;
+  --ink: #f3f5f7;
+  --ink-2: #c3cad4;
+  --muted: #8a94a3;
+  --line: #222d3d;
+  --brand-deep: #45efb0;
+  --accent: #45efb0;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-accent: var(--accent);
+  --color-live: var(--live);
+  --color-night: #090e16;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
+}
+
+html { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.chip { display:inline-flex; align-items:center; gap:.35rem; font-size:.72rem; font-weight:600; padding:.2rem .55rem; border-radius:999px; background:var(--surface-2); color:var(--ink-2); }
+.section-title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
+.tabular { font-variant-numeric: tabular-nums; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+.pitch {
+  background:
+    repeating-linear-gradient(0deg, #0f8a5b 0 10%, #0c7d52 10% 20%);
+  position: relative;
+}
+.pitch::before { /* lignes du terrain */
+  content: ""; position: absolute; inset: 4%; border: 2px solid rgba(255,255,255,.55); border-radius: 4px;
+  background:
+    linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.55)) center / 100% 2px no-repeat;
+}
+.pitch::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; transform: translate(-50%,-50%);
+  border: 2px solid rgba(255,255,255,.55); border-radius: 50%;
+}
+
+@keyframes pulse-live { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+.live-dot { width:.5rem; height:.5rem; border-radius:999px; background:var(--live); animation: pulse-live 1.4s infinite; }
+
+/* Les éléments de grille ne doivent jamais élargir la page (carrousels horizontaux). */
+.grid > * { min-width: 0; }
+html, body { overflow-x: clip; }
