@@ -205,8 +205,14 @@ export async function getStandings(code: string) {
   const r = await get<any>(`/competitions/${code}/standings`, 600);
   return map(r, (d): Standings => {
     const all = d.standings ?? [];
-    const pick = (type: string) => (all.find((s: any) => s.type === type && !s.group)?.table ?? []).map(row);
-    const groups = all.filter((s: any) => s.type === "TOTAL" && s.group)
+    // Tolérant : certaines réponses n'ont pas de tableau HOME/AWAY ou marquent le groupe différemment.
+    const withRows = (x: any) => Array.isArray(x?.table) && x.table.length > 0;
+    const single = all.filter((x: any) => !x.group || x.group === "null" || all.filter((y: any) => y.type === x.type).length === 1);
+    const pick = (type: string) => {
+      const t = single.find((x: any) => x.type === type && withRows(x)) ?? (type === "TOTAL" ? all.find((x: any) => withRows(x) && (!x.type || x.type === "TOTAL")) : undefined);
+      return (t?.table ?? []).filter((r: any) => r?.team).map(row);
+    };
+    const groups = all.filter((s: any) => s.type === "TOTAL" && s.group && s.group !== "null" && all.filter((y: any) => y.type === "TOTAL").length > 1)
       .map((s: any) => ({ name: String(s.group).replace("GROUP_", "Groupe "), rows: s.table.map(row) }));
     return {
       competition: comp(d.competition, d.area),

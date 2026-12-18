@@ -20,12 +20,12 @@ function rows(l: Lineup): LineupPlayer[][] {
   return [xi]; // formation inconnue : une seule ligne honnête plutôt qu'un placement inventé
 }
 
-export function PitchLineup({ lineup, team }: { lineup: Lineup; team: TeamRef }) {
+export function PitchLineup({ lineup, team, compact }: { lineup: Lineup; team: TeamRef; compact?: boolean }) {
   const lines = rows(lineup).reverse(); // attaque en haut
   return (
     <div className="card overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-        <div className="flex items-center gap-2 font-semibold"><Crest src={team.crest} name={team.name} size={24} />{team.shortName}</div>
+        <div className="flex items-center gap-2 font-semibold !text-ink"><Crest src={team.crest} name={team.name} size={24} />{team.shortName}</div>
         <div className="flex items-center gap-2 text-xs">
           {lineup.formation && <span className="chip">{lineup.formation}</span>}
           {lineup.status === "official"
@@ -33,7 +33,7 @@ export function PitchLineup({ lineup, team }: { lineup: Lineup; team: TeamRef })
             : <span className="chip !bg-amber-100 !text-amber-800">Probable · {Math.round((lineup.confidence ?? 0) * 100)} %</span>}
         </div>
       </div>
-      <div className="pitch aspect-[4/5] w-full">
+      <div className={`pitch w-full ${compact ? "aspect-[4/3]" : "aspect-[4/5]"}`}>
         <div className="absolute inset-0 z-10 flex flex-col justify-around py-[6%]">
           {lines.map((line, i) => (
             <div key={i} className="flex justify-around px-[4%]">
@@ -55,13 +55,13 @@ export function PitchLineup({ lineup, team }: { lineup: Lineup; team: TeamRef })
         </div>
       </div>
       <div className="grid gap-3 p-4 text-sm">
-        {lineup.coach && <div className="text-muted">Entraîneur : <span className="font-semibold text-ink">{lineup.coach}</span></div>}
-        {lineup.bench.length > 0 && (
+        {lineup.coach && <div className="!text-muted">Entraîneur : <span className="font-semibold text-ink">{lineup.coach}</span></div>}
+        {!compact && lineup.bench.length > 0 && (
           <div>
             <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Remplaçants</div>
             <div className="flex flex-wrap gap-2">
               {lineup.bench.map((p) => (
-                <Link key={p.id ?? p.name} href={p.id ? `/player/${p.id}` : "#"} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-0.5 pl-0.5 pr-2.5 text-xs">
+                <Link key={p.id ?? p.name} href={p.id ? `/player/${p.id}` : "#"} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-0.5 pl-0.5 pr-2.5 text-xs !text-ink">
                   <Portrait src={p.photo} name={p.name} size={22} /><span className="tabular text-muted">{p.number}</span>{p.name}
                 </Link>
               ))}

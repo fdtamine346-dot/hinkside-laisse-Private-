@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MapPin, Flag, Clock, ArrowLeftRight, Monitor, PlayCircle } from "lucide-react";
-import { compName, getMatchFull, getPrediction, isFinished } from "@/lib/data";
+import { compName, getMatchFull, getMatchLineups, getPrediction, isFinished } from "@/lib/data";
 import * as fd from "@/lib/providers/football-data";
 import { Notice, SectionHead, StatusBadge, MatchRow } from "@/components/football";
 import { Crest, Portrait } from "@/components/media";
@@ -46,7 +46,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const played = m.score.home !== null;
   const lineupOf = (teamId: number) => m.lineups.find((l) => l.teamId === teamId);
   const hasLineups = m.lineups.length > 0;
-  const minutesToKickoff = (new Date(m.utcDate).getTime() - Date.now()) / 60_000;
+  // Pas encore de compositions officielles : compositions probables ThinkSide (estimation signalée).
+  const probable = !hasLineups && !isFinished(m) ? await getMatchLineups(m, injuries) : null;
 
   return (
     <div className="grid gap-6">
@@ -128,11 +129,27 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               <div className="grid gap-4 md:grid-cols-2">
                 {[m.home, m.away].map((t) => { const l = lineupOf(t.id); return l ? <PitchLineup key={t.id} lineup={l} team={t} /> : null; })}
               </div>
+            ) : probable && (probable.home || probable.away) ? (
+              <div className="grid gap-4">
+                <Notice title="Compositions probables (estimation ThinkSide)">
+                  Les compositions officielles sont publiées environ une heure avant le coup d&apos;envoi et remplaceront automatiquement celles-ci.
+                  Estimation à partir de l&apos;effectif actuel, des numéros et des buteurs de la saison{injuries.length ? ", absences connues exclues" : ""}.
+                </Notice>
+                {prediction?.ok && (
+                  <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                    <span className="font-semibold">Prédiction avec ces compositions</span>
+                    <span className="tabular">{m.home.shortName} <b>{Math.round(prediction.data.pHome * 100)} %</b> · Nul <b>{Math.round(prediction.data.pDraw * 100)} %</b> · {m.away.shortName} <b>{Math.round(prediction.data.pAway * 100)} %</b></span>
+                    <span className="text-muted">Score le plus probable : <b className="text-ink">{prediction.data.topScores[0].home}–{prediction.data.topScores[0].away}</b></span>
+                  </div>
+                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {probable.home && <PitchLineup lineup={probable.home} team={m.home} />}
+                  {probable.away && <PitchLineup lineup={probable.away} team={m.away} />}
+                </div>
+              </div>
             ) : (
-              <Notice title={minutesToKickoff > 60 ? "Compositions officielles pas encore publiées" : "Compositions non disponibles"}>
-                {minutesToKickoff > 60
-                  ? "Les clubs les publient environ une heure avant le coup d'envoi ; elles s'afficheront ici automatiquement. ThinkSide ne publie pas de composition probable sans modèle fiable."
-                  : "La source actuelle ne fournit pas les compositions de ce match. Elles s'activent avec l'abonnement API-Football (voir README)."}
+              <Notice title="Compositions non disponibles">
+                La source actuelle ne fournit ni les compositions de ce match ni un effectif suffisant pour les estimer.
               </Notice>
             )}
           </section>

@@ -3,8 +3,9 @@ import { cache } from "react";
 import * as fd from "@/lib/providers/football-data";
 import * as af from "@/lib/providers/api-football";
 import { predict, type Prediction } from "@/lib/predict/engine";
+import { probableLineup } from "@/lib/predict/lineup";
 import { fold, levenshtein } from "@/lib/text";
-import type { DataResult, Injury, Match, Team, Transfer } from "@/lib/types";
+import type { DataResult, Injury, Lineup, Match, Scorer, Team, Transfer } from "@/lib/types";
 
 /**
  * Couche de services : combine les fournisseurs et applique les règles métier.
@@ -193,3 +194,26 @@ export function searchItems(items: SearchItem[], q: string, kinds?: SearchItem["
   }
   return scored.sort((a, b) => b.s - a.s || a.item.name.length - b.item.name.length).slice(0, limit).map((x) => x.item);
 }
+
+
+/**
+ * Compositions d'un match : officielles si publiées, sinon compositions probables ThinkSide
+ * (estimation affichée comme telle). Appels mis en cache : effectifs 24 h, buteurs 1 h.
+ */
+export const getMatchLineups = cache(async (match: Match, injuries: Injury[] = []) => {
+  const official = new Map(match.lineups.filter((l) => l.status === "official").map((l) => [l.teamId, l]));
+  if (official.size === 2) return { home: official.get(match.home.id)!, away: official.get(match.away.id)!, official: true };
+  const scorersR = LEAGUE_COMPETITIONS.has(match.competition.code) || match.competition.code === "CL"
+    ? await fd.getScorers(match.competition.code, 100) : null;
+  const scorers: Scorer[] = scorersR?.ok ? scorersR.data : [];
+  const build = async (teamId: number): Promise<Lineup | null> => {
+    if (official.has(teamId)) return official.get(teamId)!;
+    if (!teamId) return null;
+    const t = await fd.getTeam(teamId);
+    if (!t.ok) return null;
+    const out = injuries.filter((i) => i.team.id === teamId && i.type === "Missing Fixture").map((i) => i.player);
+    return probableLineup(teamId, t.data.squad, scorers, out, t.data.coach?.name);
+  };
+  const [home, away] = await Promise.all([build(match.home.id), build(match.away.id)]);
+  return { home, away, official: false };
+});

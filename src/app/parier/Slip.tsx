@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { marketKeys } from "./markets";
 import { Crest } from "@/components/media";
 import s from "./clubs.module.css";
+import { ArenaLineups } from "./ArenaLineups";
 
 type Game = {
   id: number;
@@ -350,6 +351,10 @@ export function Slip({
           </div>
         )}
       </div>
+      {current && (
+        <ArenaLineups matchId={current.id}
+          nextIds={[list[(index + 1) % list.length]?.id, list[(index + list.length - 1) % list.length]?.id].filter((x): x is number => typeof x === "number")} />
+      )}
       <nav aria-label="Opérateur">
         <strong>Choisis ton opérateur</strong>
         {Object.entries(books).map(([key, [name]]) => (

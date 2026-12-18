@@ -117,7 +117,7 @@ export default async function Home() {
         </div>
         <div className="card overflow-hidden">
           <div className="px-4 pt-4"><SectionHead title="Premier League" href="/competition/PL" cta="Classement" /></div>
-          {plTable.ok ? <StandingsTable rows={plTable.data.total.slice(0, 8)} compact /> : <div className="p-4 text-sm text-muted">{plTable.message}</div>}
+          {plTable.ok && plTable.data.total.length ? <StandingsTable rows={plTable.data.total.slice(0, 8)} compact /> : <div className="p-4 text-sm text-muted">{plTable.ok ? "Classement en cours de mise à jour, réessayez dans un instant." : plTable.message}</div>}
         </div>
         <div className="card p-4">
           <SectionHead title="Meilleurs buteurs" kicker="Premier League · Ligue 1" />

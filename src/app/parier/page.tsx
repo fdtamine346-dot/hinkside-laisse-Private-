@@ -1,14 +1,14 @@
 import { enabled, member } from "@/lib/account";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getMatchesAround } from "@/lib/data";
+import { getMatchesForDay } from "@/lib/data";
 import { Slip } from "./Slip";
 
 export const dynamic = "force-dynamic";
 
 export default async function BettingPage() {
   if (enabled && !(await member())) redirect("/connexion");
-  const result = await getMatchesAround(0, 5);
+  const result = await getMatchesForDay(0); // même requête en cache que l'accueil et ThinkLive
   const games = result.ok
     ? result.data
         .filter(
@@ -51,12 +51,6 @@ export default async function BettingPage() {
         </a>{" "}
         · 09 74 75 13 13.
       </p>
-      <a
-        className="text-xs text-muted"
-        href="https://images.unsplash.com/photo-1522778119026-d647f0596c20"
-      >
-        Photo du stade · Unsplash
-      </a>
     </section>
   );
 }
