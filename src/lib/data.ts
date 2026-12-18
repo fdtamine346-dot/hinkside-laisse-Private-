@@ -266,7 +266,7 @@ export const getForecast = cache(async (match: Match, injuries: Injury[] = []): 
     const lh = Math.max(0.2, ((att(H.row) + def(A.row)) / 2) * 1.08);
     const la = Math.max(0.2, ((att(A.row) + def(H.row)) / 2) * 0.92);
     base = fromLambdas(lh, la);
-    method = "Poisson (coupe) : attaque et défense de chaque club dans son championnat, avantage du terrain";
+    method = "Poisson : attaque et défense de chaque club dans son championnat, avantage du terrain";
   }
   if (!base) return { ok: false, reason: "not_found", message: "Pas encore assez de matchs joués pour un pronostic fiable." };
 
