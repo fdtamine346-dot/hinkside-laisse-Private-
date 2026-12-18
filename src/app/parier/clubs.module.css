@@ -1,0 +1,268 @@
+.root {
+  background: #080e17;
+  color: #f7faff;
+  padding: 20px;
+  border-radius: 24px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.root button,
+.root summary {
+  cursor: pointer;
+}
+.root p,
+.root small {
+  font-size: 13px;
+  color: #b8c7d7;
+  margin: 10px 0;
+}
+.root strong,
+.root a,
+.root b,
+.root summary {
+  color: #55edb8;
+}
+.root h2 {
+  font-size: 21px;
+  font-weight: 700;
+}
+.arena {
+  position: relative;
+  background:
+    linear-gradient(90deg, #071422 1%, #091723bb 35%, #0c183758 75%),
+    linear-gradient(0deg, #061322b0, transparent),
+    url(/stadium.webp) center 48% / cover;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32px 5%;
+  border-radius: 22px;
+  border: 1px solid #293844;
+}
+.arena strong {
+  letter-spacing: 2px;
+  font-size: 11px;
+}
+.arena h1 {
+  font-size: 58px;
+  line-height: 1.1;
+  font-weight: 750;
+  letter-spacing: -2px;
+}
+.duel {
+  text-align: center;
+  width: 46%;
+}
+.duel > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  font: italic 900 23px Arial;
+  gap: 10px;
+}
+.duel img,
+.duel span {
+  max-width: 36%;
+  height: auto !important;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 7px 12px #06102caa);
+}
+.duel h2 {
+  font-size: 17px;
+  margin-top: 10px;
+  text-shadow: 0 1px 6px black;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.pager button {
+  background: #0a172ac9;
+  border: 1px solid #ffffff42;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+.root nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 18px 0;
+}
+.root nav button,
+.load,
+.search {
+  background: #131c2a;
+  border: 1px solid #283646;
+  color: #ccd7e4;
+  border-radius: 24px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.search {
+  width: 100%;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.root article,
+.root aside {
+  padding: 20px;
+  border-radius: 20px;
+  border: 1px solid #253347;
+  background: linear-gradient(122deg, #172536, #101925 75%);
+  margin-bottom: 14px;
+}
+.root article h2 button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  width: 100%;
+  text-align: left;
+}
+.root i {
+  font: 12px Arial;
+  color: #93a6bb;
+}
+.root section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(28%, 1fr));
+  gap: 8px;
+}
+.root section button {
+  border-radius: 12px;
+  padding: 12px 4px;
+  background: #1c2b3d;
+  font-size: 14px;
+  border: 1px solid #2a3c50;
+  font-weight: 600;
+}
+.root section b {
+  display: block;
+  font-size: 22px;
+}
+.root section button[aria-pressed="true"],
+.root section button:hover {
+  background: #124437;
+  border-color: #47e6af;
+}
+.root section.players {
+  grid-template-columns: 1fr 1fr;
+  max-height: 270px;
+  overflow: auto;
+}
+.root summary {
+  margin: 12px 0;
+}
+.root aside {
+  position: sticky;
+  top: 80px;
+  background: linear-gradient(150deg, #163736, #111c2b 36%);
+  max-height: 78vh;
+  overflow: auto;
+  scroll-margin: 80px;
+}
+.item {
+  padding: 14px 0;
+  border-top: 1px solid #354152;
+}
+.item button {
+  float: right;
+  font-size: 20px;
+  padding: 0 6px;
+}
+.root nav button[aria-pressed="true"],
+.root .go {
+  background: #49efb1;
+  color: #0c1625;
+}
+.root .go {
+  display: block;
+  text-align: center;
+  width: 100%;
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.root label {
+  display: block;
+  font-size: 13px;
+  margin-top: 14px;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 760px) {
+  .root {
+    margin: 0 -16px;
+    padding: 12px;
+    border-radius: 0;
+  }
+  .grid {
+    display: block;
+  }
+  .arena {
+    padding: 18px;
+    display: block;
+    background-position: center 35%;
+  }
+  .arena p {
+    display: none;
+  }
+  .arena h1 {
+    font-size: 32px;
+  }
+  .arena strong {
+    font-size: 9px;
+  }
+  .duel {
+    width: 100%;
+    margin: 10px auto 0;
+  }
+  .duel img,
+  .duel span {
+    max-width: 26%;
+  }
+  .duel h2 {
+    font-size: 15px;
+  }
+  .pager {
+    position: absolute;
+    top: 25px;
+    right: 12px;
+    gap: 5px;
+  }
+  .root nav button {
+    font-size: 12px;
+    padding: 9px 10px;
+  }
+  .root article {
+    padding: 13px;
+  }
+  .root article h2 button {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .root section button {
+    font-size: 12px;
+  }
+  .mobile {
+    display: block;
+    text-align: right;
+    font-size: 13px;
+    margin-top: 10px;
+  }
+  .root aside {
+    position: static;
+    max-height: none;
+  }
+}
