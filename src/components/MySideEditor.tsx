@@ -58,7 +58,7 @@ export function MySideEditor() {
 
         <section className="card p-5">
           <h2 className="section-title flex items-center gap-2"><Star size={18} className="text-accent" />Mes joueurs</h2>
-          <p className="mb-3 text-sm text-muted">Ton joueur préféré est mis en avant sur la page de son club actuel.</p>
+          <p className="mb-3 text-sm text-muted">Ton favori apparaît sur la page de son club et en fond d’accueil si sa photo est disponible.</p>
           <SearchBox kinds={["player"]} placeholder="Ajouter un joueur (ex. Camavinga, Saka)…" compact
             onSelect={(r) => update((p) => ({ players: p.players.some((x) => x.id === r.id) ? p.players : [...p.players, { id: Number(r.id), name: r.name, teamId: r.teamId, teamName: r.sub, crest: r.crest }] }))} />
           <ul className="mt-4 grid gap-2">

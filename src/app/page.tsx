@@ -1,3 +1,4 @@
+import { PlayerBackdrop } from "@/components/PlayerBackdrop";
 import Link from "next/link";
 import { Trophy, Radio, CalendarDays } from "lucide-react";
 import * as fd from "@/lib/providers/football-data";
@@ -43,6 +44,7 @@ export default async function Home() {
 
   return (
     <div className="grid gap-10">
+      <PlayerBackdrop />
       {!mr.ok && <Notice title="Données de match momentanément indisponibles" tone="warn">{mr.message}</Notice>}
 
       {/* ---------- Bandeau principal ---------- */}

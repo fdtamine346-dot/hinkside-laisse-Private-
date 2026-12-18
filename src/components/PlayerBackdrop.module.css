@@ -1,0 +1,23 @@
+.wrap { position:relative; margin:-1.5rem -1rem -2.5rem; height:clamp(105px,25vw,320px); }
+@media(min-width:1024px){ .wrap { margin-inline:-1.5rem; } }
+.field {
+  position:absolute; inset:0 0 auto; height:100%; overflow:hidden; pointer-events:none;
+  opacity:.46; filter:saturate(.68);
+  mask-image:linear-gradient(#0009,#000 24%,#000 65%,transparent);
+}
+.field span {
+  position:absolute; top:0; width:42%; height:100%; background:center top / 100% auto no-repeat;
+  mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent);
+}
+.field .yamal {
+  left:-2%; width:80%; top:-47%; height:147%; background-image:url(/players/yamal.webp);
+  mask-image:linear-gradient(90deg,#000 26%,transparent 51%);
+}
+.mbappe { left:29%; background-image:url(/players/mbappe.webp); }
+.field .star { left:60%; top:-2%; }
+.field[data-duo=true] .yamal { left:6%; mask-image:linear-gradient(90deg,transparent,#000 12%,#000 26%,transparent 56%); }
+.field[data-duo=true] .mbappe { left:48%; }
+.credit { position:absolute; right:1rem; top:.5rem; z-index:1; max-width:80%; font-size:11px; color:white; background:#090e16aa; border-radius:12px; padding:3px 9px; }
+.credit[open] { background:#111824; padding:12px; max-width:min(80%,340px); }
+.credit summary { cursor:pointer; }
+.credit a { text-decoration:underline; text-transform:capitalize; }
