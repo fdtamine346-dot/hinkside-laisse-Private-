@@ -1,3 +1,4 @@
+import { marketKeys } from "../markets";
 const sports: Record<string, string> = {
   CL: "uefa_champs_league",
   PL: "epl",
@@ -30,7 +31,30 @@ export async function GET(request: Request) {
         query,
       { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) },
     );
-    if (r.ok) return Response.json(await r.json());
+    if (r.ok) {
+      const data = await r.json();
+      const event = new URL(request.url).searchParams.get("event");
+      if (!event) return Response.json(data);
+      const parts = /^([a-f0-9]{32})-(\d{1,2})$/.exec(event);
+      if (
+        !parts ||
+        !marketKeys[Number(parts[2])] ||
+        !Array.isArray(data) ||
+        !data.some((e) => e.id === parts[1])
+      )
+        return Response.json([]);
+      query.set("markets", marketKeys[Number(parts[2])]);
+      const detail = await fetch(
+        "https://api.the-odds-api.com/v4/sports/soccer_" +
+          sports[code] +
+          "/events/" +
+          parts[1] +
+          "/odds?" +
+          query,
+        { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) },
+      );
+      if (detail.ok) return Response.json(await detail.json());
+    }
   } catch {
     /* Les pronostics restent disponibles hors ligne. */
   }

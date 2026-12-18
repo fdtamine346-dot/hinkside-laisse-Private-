@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { marketKeys } from "./markets";
 import { Crest } from "@/components/media";
 import s from "./clubs.module.css";
 
@@ -22,11 +23,18 @@ type Book = {
     key: string;
     link?: string;
     last_update?: string;
-    outcomes: { name: string; price: number; point?: number; link?: string }[];
+    outcomes: {
+      description?: string;
+      name: string;
+      price: number;
+      point?: number;
+      link?: string;
+    }[];
   }[];
 };
 type EventOdds = {
   home_team: string;
+  id: string;
   away_team: string;
   commence_time: string;
   bookmakers: Book[];
@@ -46,6 +54,13 @@ const tabs = [
   "Passeurs",
   "Total de buts",
   "Les deux marquent",
+  "But avant la pause",
+  "Résultat à la pause",
+  "Double chance",
+  "Premier but",
+  "Score exact",
+  "Corners",
+  "Cartons",
 ];
 const label = (date: string) =>
   new Date(date).toLocaleString("fr-FR", {
@@ -62,35 +77,61 @@ const norm = (x: string) =>
     .replace(/\b(fc|afc|ac|as|ssc|ss|cf|sc|rc|us|cd)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
-function quotes(g: Game, m: number, v: string, data: EventOdds[], now: number) {
-  if (m !== 0 && m !== 3) return [];
+function matchEvent(g: Game, data: EventOdds[]) {
   const events = data.filter(
     (e) =>
       Math.abs(Date.parse(e.commence_time) - Date.parse(g.date)) < 60000 &&
       [g.home, g.names[0]].some((x) => x && norm(x) === norm(e.home_team)) &&
       [g.away, g.names[1]].some((x) => x && norm(x) === norm(e.away_team)),
   );
-  if (events.length !== 1) return [];
-  const e = events[0];
-  const outcome =
-    m === 0
-      ? v === g.home
-        ? e.home_team
-        : v === g.away
-          ? e.away_team
-          : "Draw"
-      : v.startsWith("Plus")
-        ? "Over"
-        : "Under";
+  return events.length === 1 ? events[0] : undefined;
+}
+function quotes(
+  g: Game,
+  m: number,
+  v: string,
+  e: EventOdds | undefined,
+  now: number,
+  operator: string,
+) {
+  if (!e) return [];
+  const key = marketKeys[m];
+  const team = v === g.home ? e.home_team : v === g.away ? e.away_team : "Draw";
   return e.bookmakers
+    .filter((b) => b.key === operator)
     .flatMap((b) => {
       const book = books[b.key];
-      const market = b.markets.find(
-        (a) => a.key === (m === 0 ? "h2h" : "totals"),
-      );
-      const o = market?.outcomes.find(
-        (a) => a.name === outcome && (m === 0 || a.point === 2.5),
-      );
+      const market = b.markets.find((a) => a.key === key);
+      const o = market?.outcomes.find((a) => {
+        if (m === 0 || m === 6) return a.name === team;
+        if (m === 4) return a.name === (v === "Oui" ? "Yes" : "No");
+        if (m === 5)
+          return a.description === team && a.point === 0.5 && a.name === "Over";
+        if (m === 1 || m === 2)
+          return (
+            a.description === v.split(" · ")[0] &&
+            (m === 1 ? a.name === "Yes" : a.name === "Over" && a.point === 0.5)
+          );
+        if (m === 7)
+          return (
+            a.name ===
+            (
+              {
+                "1 ou N": "Home or Draw",
+                "1 ou 2": "Home or Away",
+                "N ou 2": "Draw or Away",
+              } as Record<string, string>
+            )[v]
+          );
+        if (m === 9) return a.name.replace(/\s/g, "").replace(":", "-") === v;
+        if (m === 3 || m === 10 || m === 11)
+          return (
+            a.name === (v.startsWith("Plus") ? "Over" : "Under") &&
+            a.point === Number(v.split(" ")[1].replace(",", "."))
+          );
+        return false;
+      });
+
       const updated = market?.last_update || b.last_update;
       if (
         !book ||
@@ -130,6 +171,8 @@ export function Slip({
   games: Game[];
   connected: boolean;
 }) {
+  const [operator, setOperator] = useState("winamax_fr");
+  const [extra, setExtra] = useState<Record<string, EventOdds>>({});
   const [now, setNow] = useState(0),
     [focus, setFocus] = useState(0),
     [market, setMarket] = useState(0);
@@ -199,29 +242,81 @@ export function Slip({
     const key = g.id + "-" + m;
     setChoices((prev) => ({ ...prev, [key]: prev[key] === v ? "" : v }));
   }
+  const event = current && matchEvent(current, odds[current.code] || []);
+  const requestKey =
+    event?.id && marketKeys[market] && market !== 0 && market !== 3
+      ? event.id + "-" + market
+      : "";
+  const league = current?.code;
+  useEffect(() => {
+    if (!requestKey || !league) return;
+    const controller = new AbortController();
+    const refresh = () =>
+      fetch(
+        "/parier/odds?code=" +
+          encodeURIComponent(league) +
+          "&event=" +
+          requestKey,
+        { signal: controller.signal },
+      )
+        .then((r) => r.json())
+        .then((data) => {
+          if (
+            data.id &&
+            data.id === requestKey.split("-")[0] &&
+            Array.isArray(data.bookmakers)
+          )
+            setExtra((old) => ({ ...old, [requestKey]: data }));
+        })
+        .catch(() => {});
+    void refresh();
+    const timer = setInterval(refresh, 300000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [requestKey, league]);
+  function prices(g: Game, m: number, v: string) {
+    const base = matchEvent(g, odds[g.code] || []);
+    return quotes(
+      g,
+      m,
+      v,
+      m === 0 || m === 3 ? base : base && extra[base.id + "-" + m],
+      now,
+      operator,
+    );
+  }
   const selected = upcoming.flatMap((g) =>
     tabs.flatMap((tab, m) => {
       const v = choices[g.id + "-" + m];
-      return v
-        ? [{ g, m, tab, v, best: quotes(g, m, v, odds[g.code] || [], now)[0] }]
-        : [];
+      return v ? [{ g, m, tab, v, best: prices(g, m, v)[0] }] : [];
     }),
   );
-  const summary = selected
-    .map(
-      ({ g, tab, v, best }) =>
-        label(g.date) +
-        " " +
-        g.home +
-        " – " +
-        g.away +
-        " · " +
-        tab +
-        " : " +
-        v +
-        (best ? " " + fmt(best.price) + " " + best.name : ""),
-    )
-    .join("\n");
+  const different =
+    new Set(selected.map((x) => x.g.id)).size === selected.length;
+  const total =
+    different && selected.every((x) => x.best)
+      ? selected.reduce((n, x) => n * x.best.price, 1)
+      : null;
+  const summary =
+    books[operator][0] +
+    "\n" +
+    selected
+      .map(
+        ({ g, tab, v, best }) =>
+          label(g.date) +
+          " " +
+          g.home +
+          " – " +
+          g.away +
+          " · " +
+          tab +
+          " : " +
+          v +
+          (best ? " " + fmt(best.price) + " " + best.name : ""),
+      )
+      .join("\n");
   return (
     <div className={s.root}>
       <div className={s.arena}>
@@ -261,7 +356,22 @@ export function Slip({
           </div>
         )}
       </div>
-      <nav>
+      <nav aria-label="Opérateur">
+        <strong>Choisis ton opérateur</strong>
+        {Object.entries(books).map(([key, [name]]) => (
+          <button
+            key={key}
+            aria-pressed={operator === key}
+            onClick={() => {
+              setOperator(key);
+              setCopy("");
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      <nav aria-label="Marché">
         {tabs.map((tab, m) => (
           <button
             key={tab}
@@ -286,25 +396,34 @@ export function Slip({
             Ma sélection ({selected.length}) ↓
           </a>
           <p>
+            {books[operator][0]} ·{" "}
             {!connected
               ? "Cotes indisponibles · Pronostics libres"
-              : playerMarket || market === 4
-                ? "Pronostics libres · Cotes indisponibles pour ce marché"
-                : "Meilleure cote parmi les offres reçues · The Odds API · Prix à vérifier chez l’opérateur"}
+              : "Cotes selon disponibilité · The Odds API · À vérifier chez l’opérateur"}
           </p>
           {!list.length && <p>Aucun match à venir pour cette recherche.</p>}
           {list.map((g) => {
-            const opts =
-              market === 0
-                ? [g.home, "Nul", g.away]
-                : market === 3
-                  ? ["Plus de 2,5", "Moins de 2,5"]
-                  : market === 4
-                    ? ["Oui", "Non"]
-                    : players[g.id] || [];
+            const opts = [
+              [g.home, "Nul", g.away],
+              players[g.id] || [],
+              players[g.id] || [],
+              ["Plus de 2,5", "Moins de 2,5"],
+              ["Oui", "Non"],
+              [g.home, g.away],
+              [g.home, "Nul", g.away],
+              ["1 ou N", "1 ou 2", "N ou 2"],
+              [g.home, g.away, "Aucun but"],
+              Array.from(
+                { length: 25 },
+                (_, n) => Math.floor(n / 5) + "-" + (n % 5),
+              ),
+              ["Plus de 9,5", "Moins de 9,5"],
+              ["Plus de 3,5", "Moins de 3,5"],
+            ][market];
+
             const rows = opts.map((v) => ({
               v,
-              offers: quotes(g, market, v, odds[g.code] || [], now),
+              offers: prices(g, market, v),
             }));
             return (
               <article key={g.id}>
@@ -341,6 +460,11 @@ export function Slip({
                           onClick={() => pick(g, market, v)}
                         >
                           {v}
+                          {!offers.length && connected && (
+                            <small style={{ display: "block" }}>
+                              Indisponible
+                            </small>
+                          )}{" "}
                           {offers.length > 0 && (
                             <>
                               <b>{fmt(offers[0].price)}</b>
@@ -352,7 +476,7 @@ export function Slip({
                     </section>
                     {rows.some((r) => r.offers.length > 0) && (
                       <details>
-                        <summary>Comparer les cotes</summary>
+                        <summary>Horodatage des cotes</summary>
                         {rows.map((r) => (
                           <div key={r.v}>
                             <strong>{r.v}</strong>
@@ -373,7 +497,7 @@ export function Slip({
         </div>
         <aside id="ticket">
           <h2>Ma sélection · {selected.length}</h2>
-          <p>Paris simples · Aucun paiement sur ThinkSide</p>
+          <p>{books[operator][0]} · Aucun paiement sur ThinkSide</p>
           {!selected.length ? (
             <p>Choisis un pronostic pour l’ajouter.</p>
           ) : (
@@ -389,6 +513,7 @@ export function Slip({
                   <div>
                     {tab} · {v}
                   </div>
+                  {!best && <small>Cote indisponible</small>}{" "}
                   {best && (
                     <>
                       <b>
@@ -409,6 +534,20 @@ export function Slip({
                   )}
                 </div>
               ))}
+              <p>
+                {!different ? (
+                  "Plusieurs choix sur un match · Combiné à vérifier chez l’opérateur"
+                ) : total !== null ? (
+                  <b>
+                    {selected.length === 1
+                      ? "Cote simple"
+                      : "Cote globale indicative"}{" "}
+                    · {fmt(total)}
+                  </b>
+                ) : (
+                  "Cote globale indisponible"
+                )}
+              </p>{" "}
               <button
                 className={s.go}
                 onClick={async () => {
@@ -442,7 +581,7 @@ export function Slip({
               {adult && (
                 <>
                   <p>Rubriques football · Choix à reporter sur place</p>
-                  {Object.values(books).map(([name, , url]) => (
+                  {[books[operator]].map(([name, , url]) => (
                     <a
                       key={name}
                       href={url}
