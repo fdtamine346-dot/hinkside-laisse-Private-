@@ -78,3 +78,6 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 /* Les éléments de grille ne doivent jamais élargir la page (carrousels horizontaux). */
 .grid > * { min-width: 0; }
 html, body { overflow-x: clip; }
+
+/* Paramètre MySide : réduire les animations */
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

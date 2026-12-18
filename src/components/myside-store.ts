@@ -18,6 +18,11 @@ export type MySidePrefs = {
   theme: "light" | "dark" | "system";
   expert: boolean; // ThinkSimple : mode simple / expert
   noSpoiler: boolean;
+  // Paramètres
+  timeZone?: string; // "auto" (appareil) ou fuseau IANA, ex. "Europe/Paris"
+  hour12?: boolean; // format 12 h (AM/PM)
+  hideBets?: boolean; // masquer l'onglet Parier
+  reduceMotion?: boolean; // réduire les animations
 };
 
 export const DEFAULT_PREFS: MySidePrefs = {
@@ -62,6 +67,7 @@ export function useMySide() {
 export function applyTheme(p: MySidePrefs) {
   const dark = p.theme === "dark" || (p.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.classList.toggle("reduce-motion", Boolean(p.reduceMotion));
   if (!dark) document.documentElement.style.setProperty("--accent", p.accent);
   else document.documentElement.style.removeProperty("--accent");
 }

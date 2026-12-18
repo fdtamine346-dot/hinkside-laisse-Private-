@@ -4,13 +4,21 @@ import { GraduationCap } from "lucide-react";
 import { getMatchesForDay, isFinished, sortByCompetition, compName } from "@/lib/data";
 import { Crest } from "@/components/media";
 import { LocalTime } from "@/components/LocalTime";
-import { ProPicker } from "./ProPicker";
+import { ProPicker, type Suggestions } from "./ProPicker";
+import { Guide } from "./Guide";
+import * as fd from "@/lib/providers/football-data";
 
 export const metadata: Metadata = { title: "Conseils de pro" };
 export const dynamic = "force-dynamic";
 
 export default async function Conseils() {
-  const r = await getMatchesForDay(0);
+  const [r, pl, fl, pd, st] = await Promise.all([getMatchesForDay(0), fd.getScorers("PL", 25), fd.getScorers("FL1", 25), fd.getScorers("PD", 25), fd.getStandings("PL")]);
+  const players = [pl, fl, pd].flatMap((x) => (x.ok ? x.data.slice(0, 4) : []))
+    .map((x) => ({ name: x.player.name, club: x.team.shortName, crest: x.team.crest, goals: x.goals }));
+  const suggestions: Suggestions = {
+    players,
+    clubs: st.ok ? st.data.total.slice(0, 6).map((row) => ({ name: row.team.name, crest: row.team.crest })) : [],
+  };
   const matches = r.ok ? sortByCompetition(r.data).filter((m) => ["CL", "PL", "FL1", "PD", "SA", "BL1"].includes(m.competition.code)).slice(0, 12) : [];
   return (
     <div className="grid gap-6">
@@ -21,7 +29,7 @@ export default async function Conseils() {
         <p className="relative mt-2 max-w-2xl text-white/70">Choisis un joueur, un club, une compétition ou un match : ThinkSide t&apos;emmène directement vers les articles de presse, les analyses tactiques et les vidéos qui comptent.</p>
       </header>
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <ProPicker />
+        <ProPicker suggestions={suggestions} />
         <section className="card overflow-hidden">
           <div className="px-5 pt-5"><h2 className="section-title">Matchs du moment</h2><p className="text-sm text-muted">Résumés, comptes rendus et analyses sur la page de chaque match.</p></div>
           <ul className="mt-3 divide-y divide-line">
@@ -37,6 +45,7 @@ export default async function Conseils() {
           </ul>
         </section>
       </div>
+      <Guide />
     </div>
   );
 }

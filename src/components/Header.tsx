@@ -19,10 +19,10 @@ const NAV = [
 ];
 
 export function Header({ ai = false }: { ai?: boolean }) {
-  const nav = NAV.filter((n) => ai || n.href !== "/ai");
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const { prefs, ready } = useMySide();
+  const nav = NAV.filter((n) => (ai || n.href !== "/ai") && !(prefs.hideBets && n.href === "/parier"));
   // Le thème (clair / sombre) se règle dans MySide > Apparence.
   useEffect(() => { if (ready) applyTheme(prefs); }, [prefs, ready]);
   useEffect(() => setOpen(false), [path]);

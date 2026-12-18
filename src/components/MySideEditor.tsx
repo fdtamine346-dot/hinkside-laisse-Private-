@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Heart, Star, X, Palette, Bell, Eye, Sparkles, Trophy, Trash2 } from "lucide-react";
 import { DEFAULT_PREFS, useMySide } from "./myside-store";
 import { SearchBox } from "./SearchBox";
+import { MySideSettings } from "./MySideSettings";
 import { Crest, Portrait } from "./media";
 
 const ACCENTS = ["#087C56", "#0B63CE", "#D7263D", "#7A3FD1", "#E07A00", "#0F172A"];
@@ -101,6 +102,8 @@ export function MySideEditor() {
           <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-3 text-sm"><Bell size={16} className="mt-0.5 text-muted" /><div><div className="font-semibold">Notifications</div><div className="text-muted">Les alertes (buts, compositions, transferts) arrivent avec les comptes utilisateurs. Elles ne sont pas encore actives.</div></div></div>
         </section>
       </div>
+
+      <MySideSettings />
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
         <span>Tes préférences sont enregistrées sur cet appareil. La synchronisation entre appareils arrivera avec la création de compte.</span>
