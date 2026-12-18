@@ -1,0 +1,13 @@
+# dépendances et fichiers générés (ne jamais envoyer sur GitHub)
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+.DS_Store
+# secrets : jamais sur GitHub
+.env*
+!.env.example
