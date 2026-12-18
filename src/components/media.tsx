@@ -2,6 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { initials } from "@/lib/text";
 
+// Les anciens emblèmes de ces compétitions sont remplacés par les versions locales.
+function crestUrl(src: string) {
+  const code = /^https:\/\/crests\.football-data\.org\/(CL|PL|FL1|PD|SA|BL1|PPL|DED|ELC|BSA)\.(?:png|svg)(?:\?.*)?$/.exec(src)?.[1];
+  return code ? "/competitions/" + code + ".png" : src;
+}
+
 /** Écusson officiel fourni par la source. Repli neutre uniquement si l'image est absente ou cassée. */
 export function Crest({ src, name, size = 28, className = "" }: { src?: string; name: string; size?: number; className?: string }) {
   const [broken, setBroken] = useState(false);
@@ -20,7 +26,7 @@ export function Crest({ src, name, size = 28, className = "" }: { src?: string; 
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img ref={ref} src={src} alt={name} width={size} height={size} loading="lazy" onError={() => setBroken(true)}
+    <img ref={ref} src={crestUrl(src)} alt={name} width={size} height={size} loading="lazy" onError={() => setBroken(true)}
       className={`shrink-0 object-contain ${className}`} style={{ width: size, height: size }} />
   );
 }
