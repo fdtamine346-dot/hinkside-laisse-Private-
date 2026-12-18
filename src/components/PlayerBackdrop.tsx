@@ -26,7 +26,7 @@ export function PlayerBackdrop() {
   const { prefs, ready } = useMySide();
   const player = prefs.players[0];
   const id = player?.id;
-  const known = player ? localPhoto(player.name) ?? trusted(player.photo) : "/players/barcola.webp";
+  const known = player ? localPhoto(player.name) ?? trusted(player.photo) : "/players/raphinha.webp";
   const [remote, setRemote] = useState<{ id: number; url: string }>();
   const [failed, setFailed] = useState("");
   useEffect(() => {
@@ -42,9 +42,10 @@ export function PlayerBackdrop() {
   }, [id, known, ready]);
 
   const photo = known ?? (remote && remote.id === id ? remote.url : undefined);
-  const third = photo && photo !== "fixed" && photo !== failed ? photo : null;
+  const third = photo === "fixed" ? null : photo && photo !== failed ? photo : "/players/raphinha.webp";
   return (
     <div className={styles.wrap}>
+      <div className={styles.shade} />
       <div aria-hidden="true" className={styles.field} data-duo={!third}>
         <span className={styles.yamal} />
         <span className={styles.mbappe} />

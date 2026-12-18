@@ -1,4 +1,5 @@
 "use client";
+import { PhotoPicker } from "./PhotoPicker";
 import Link from "next/link";
 import { Heart, Star, X, Palette, Bell, Eye, Sparkles, Trophy, Trash2 } from "lucide-react";
 import { DEFAULT_PREFS, useMySide } from "./myside-store";
@@ -22,7 +23,7 @@ export function MySideEditor() {
         <div className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full blur-3xl" style={{ background: prefs.accent, opacity: 0.45 }} />
         {favClub && <div className="pointer-events-none absolute -bottom-16 right-4 opacity-15"><Crest src={favClub.crest} name={favClub.name} size={300} /></div>}
         <div className="relative flex flex-wrap items-center gap-5">
-          <span className="grid h-20 w-20 place-items-center rounded-3xl bg-white/10 text-4xl ring-1 ring-white/20">{prefs.avatar}</span>
+          <span className="grid h-20 w-20 place-items-center rounded-3xl bg-white/10 text-4xl ring-1 ring-white/20">{prefs.profilePhoto ? <span className="size-full rounded-3xl bg-cover" style={{ backgroundImage: `url("${prefs.profilePhoto}")` }} /> : prefs.avatar}</span>
           <div className="flex-1">
             <div className="text-[11px] font-bold uppercase tracking-[.14em] text-brand">MySide</div>
             <input value={prefs.displayName} maxLength={30} onChange={(e) => update({ displayName: e.target.value })} placeholder="Ton pseudo"
@@ -32,7 +33,8 @@ export function MySideEditor() {
           {favPlayer && <Portrait name={favPlayer.name} src={favPlayer.photo} size={84} ring />}
         </div>
         <div className="relative mt-5 flex flex-wrap gap-2">
-          {AVATARS.map((a) => <button key={a} onClick={() => update({ avatar: a })} className={`grid h-9 w-9 place-items-center rounded-xl text-lg ${prefs.avatar === a ? "bg-white/25 ring-1 ring-white" : "bg-white/10"}`}>{a}</button>)}
+          <PhotoPicker />
+          {AVATARS.map((a) => <button key={a} onClick={() => update({ avatar: a, profilePhoto: undefined })} className={`grid h-9 w-9 place-items-center rounded-xl text-lg ${!prefs.profilePhoto && prefs.avatar === a ? "bg-white/25 ring-1 ring-white" : "bg-white/10"}`}>{a}</button>)}
         </div>
       </section>
 

@@ -48,7 +48,7 @@ export default async function Home() {
       {!mr.ok && <Notice title="Données de match momentanément indisponibles" tone="warn">{mr.message}</Notice>}
 
       {/* ---------- Bandeau principal ---------- */}
-      <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+      <section className="relative mx-auto grid w-full gap-4 md:w-[90%] md:grid-cols-[1.6fr_1fr]">
         {featured ? (
           <Link href={`/match/${featured.id}`} className="group relative overflow-hidden rounded-[28px] bg-night p-6 text-white sm:p-8">
             <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand/25 blur-3xl" />

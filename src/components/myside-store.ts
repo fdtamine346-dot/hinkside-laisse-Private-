@@ -9,6 +9,7 @@ export type FollowedPlayer = { id: number; name: string; teamId?: number; teamNa
 
 export type MySidePrefs = {
   displayName: string;
+  profilePhoto?: string;
   avatar: string; // emoji ou initiales
   clubs: FollowedClub[]; // le premier = club de cœur
   players: FollowedPlayer[]; // le premier = joueur préféré
@@ -20,7 +21,7 @@ export type MySidePrefs = {
 };
 
 export const DEFAULT_PREFS: MySidePrefs = {
-  displayName: "", avatar: "⚽", clubs: [], players: [], competitions: ["CL", "PL", "FL1", "PD"],
+  profilePhoto: undefined, displayName: "", avatar: "⚽", clubs: [], players: [], competitions: ["CL", "PL", "FL1", "PD"],
   accent: "#087C56", theme: "system", expert: false, noSpoiler: false,
 };
 

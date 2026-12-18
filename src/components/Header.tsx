@@ -13,6 +13,7 @@ const NAV = [
   { href: "/live", label: "ThinkLive" },
   { href: "/competition/CL", label: "Compétitions" },
   { href: "/compare", label: "ThinkCompare" },
+  { href: "/parier", label: "Parier" },
   { href: "/ai", label: "ThinkAI" },
 ];
 
@@ -32,7 +33,7 @@ export function Header() {
         <nav className="ml-4 hidden items-center gap-1 lg:flex">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href}
-              className={`rounded-full px-3.5 py-2 text-sm font-medium transition ${active(n.href) ? "bg-night text-white dark:bg-brand dark:text-night" : "text-ink-2 hover:bg-surface-2"}`}>
+              className={`rounded-full px-2 py-2 text-sm font-medium transition ${active(n.href) ? "bg-night text-white dark:bg-brand dark:text-night" : "text-ink-2 hover:bg-surface-2"}`}>
               {n.label}
             </Link>
           ))}
@@ -46,7 +47,7 @@ export function Header() {
           <Sparkles size={15} /> Plus
         </Link>
         <Link href="/myside" aria-label="MySide" className="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 hover:bg-surface-2">
-          {prefs.players[0] ? <Portrait name={prefs.players[0].name} src={prefs.players[0].photo} size={30} />
+          {prefs.profilePhoto ? <span className="size-[30px] rounded-full bg-cover" style={{ backgroundImage: `url("${prefs.profilePhoto}")` }} /> : prefs.players[0] ? <Portrait name={prefs.players[0].name} src={prefs.players[0].photo} size={30} />
             : <span className="grid h-[30px] w-[30px] place-items-center rounded-full bg-surface-2 text-base">{prefs.avatar}</span>}
           <span className="hidden text-sm font-semibold sm:inline">MySide</span>
         </Link>
