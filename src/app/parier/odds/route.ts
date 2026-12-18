@@ -1,3 +1,4 @@
+import { enabled, member } from "@/lib/account";
 import { unstable_cache } from "next/cache";
 import { createHash } from "node:crypto";
 import { marketKeys } from "../markets";
@@ -146,6 +147,11 @@ function load(
 }
 
 export async function GET(request: Request) {
+  if (enabled && !(await member()))
+    return Response.json([], {
+      status: 401,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   const key = process.env.ODDS_API_KEY;
   const params = new URL(request.url).searchParams;
   const code = params.get("code") || "";

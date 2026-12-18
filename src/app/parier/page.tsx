@@ -1,9 +1,13 @@
+import { enabled, member } from "@/lib/account";
+import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getMatchesAround } from "@/lib/data";
 import { Slip } from "./Slip";
 
 export const dynamic = "force-dynamic";
 
 export default async function BettingPage() {
+  if (enabled && !(await member())) redirect("/connexion");
   const result = await getMatchesAround(0, 5);
   const games = result.ok
     ? result.data
@@ -29,6 +33,11 @@ export default async function BettingPage() {
     : [];
   return (
     <section className="grid gap-5">
+      {enabled && (
+        <Link className="justify-self-end text-sm underline" href="/connexion">
+          Mon compte · Déconnexion
+        </Link>
+      )}
       {result.ok ? (
         <Slip games={games} connected={Boolean(process.env.ODDS_API_KEY)} />
       ) : (
