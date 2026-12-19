@@ -186,6 +186,7 @@ export function Slip({
   const [players, setPlayers] = useState<Record<number, string[]>>({});
   const [odds, setOdds] = useState<Record<string, EventOdds[]>>({});
   useEffect(() => {
+    setNow(Date.now()); // tout de suite, sinon les matchs déjà commencés restent affichés 15 s
     const t = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(t);
   }, []);
@@ -383,7 +384,7 @@ export function Slip({
         )}
       </div>
       {current && (
-        <ArenaLineups matchId={current.id}
+        <ArenaLineups key={current.id} matchId={current.id}
           nextIds={[list[(index + 1) % list.length]?.id, list[(index + list.length - 1) % list.length]?.id].filter((x): x is number => typeof x === "number")} />
       )}
       <nav aria-label="Opérateur">

@@ -40,7 +40,7 @@ export function FavBackdrop({ teamId, squad }: { teamId: number; squad: SquadPla
     <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[46%] sm:block" aria-hidden>
       {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo} alt="" className="absolute bottom-0 right-6 h-[115%] object-contain object-bottom opacity-40 [mask-image:linear-gradient(to_left,black_40%,transparent)]" />
+        <img key={photo} src={photo} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute bottom-0 right-6 h-[115%] object-contain object-bottom opacity-40 [mask-image:linear-gradient(to_left,black_40%,transparent)]" />
       ) : (
         <div className="absolute bottom-3 right-6 text-right font-display text-6xl font-bold leading-none text-white/10 lg:text-8xl">{fav.name.split(" ").slice(-1)[0]}</div>
       )}

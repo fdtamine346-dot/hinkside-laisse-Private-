@@ -71,12 +71,17 @@ async function reserveCall(account: string, cost: number) {
   highWater = Math.max(highWater, live.used);
   const spent = highWater - start;
   const left = live.remaining - (highWater - live.used);
-  if (spent >= 15 || left <= reserve) {
+  // Budget du jour : le crédit restant du mois (hors réserve) réparti sur les jours qui restent,
+  // jamais moins de 15. Un forfait plus gros est donc utilisé automatiquement.
+  const d = new Date();
+  const daysLeft = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - d.getUTCDate() + 1;
+  const daily = Math.max(15, Math.floor((left + spent - reserve) / daysLeft));
+  if (spent >= daily || left <= reserve) {
     blocked.set(tag, Date.now() + 3600000);
     return false;
   }
   if (
-    spent + cost > 15 ||
+    spent + cost > daily ||
     left - cost < reserve ||
     new Date().toISOString().slice(0, 10) !== today
   )

@@ -11,10 +11,22 @@ type Data = {
   prediction: { pHome: number; pDraw: number; pAway: number; topScore: { home: number; away: number } } | null;
 };
 type Featured = { id?: number; name: string; goals: number | null };
-const memo = new Map<number, Promise<Data | null>>();
+// Cache court : les compositions officielles tombent ~1 h avant le coup d'envoi, donc on redemande après 5 min.
+// Un échec n'est jamais gardé en cache (le prochain affichage réessaie).
+const memo = new Map<number, { at: number; task: Promise<Data | null> }>();
+const FRESH = 5 * 60 * 1000;
 export const load = (id: number) => {
-  if (!memo.has(id)) memo.set(id, fetch(`/api/lineup?id=${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-  return memo.get(id)!;
+  const hit = memo.get(id);
+  if (hit && Date.now() - hit.at < FRESH) return hit.task;
+  const task = fetch(`/api/lineup?id=${id}`, { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((x: Data | null) => {
+      if (!x) memo.delete(id);
+      return x;
+    });
+  memo.set(id, { at: Date.now(), task });
+  return task;
 };
 
 /** Les onze de chaque équipe (officiels ou probables) et la prédiction, à la place du stade. */
@@ -51,21 +63,31 @@ const photos = new Map<string, Promise<string | undefined>>();
 function photoOf(name: string, club: string) {
   const k = name + "|" + club;
   if (!photos.has(k)) photos.set(k, fetch(`/api/photo?name=${encodeURIComponent(name)}&club=${encodeURIComponent(club)}`)
-    .then((r) => r.json()).then((j) => j.photo?.url as string | undefined).catch(() => undefined));
+    .then((r) => (r.ok ? r.json() : null)).then((j) => (j?.photo?.url as string | undefined))
+    .catch(() => { photos.delete(k); return undefined; }));
   return photos.get(k)!;
 }
 
 function Star({ p, team, crest }: { p: Featured | null; team: string; crest?: string }) {
-  const [src, setSrc] = useState<string | undefined>();
-  useEffect(() => { setSrc(undefined); if (p) photoOf(p.name, team).then(setSrc); }, [p?.name, team]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La photo est rattachée au joueur demandé : une réponse en retard (ancien match) est ignorée.
+  const want = p ? p.name + "|" + team : "";
+  const [got, setGot] = useState<{ key: string; src?: string }>({ key: "" });
+  const [failed, setFailed] = useState<string>();
+  useEffect(() => {
+    if (!p) return;
+    let live = true;
+    photoOf(p.name, team).then((src) => { if (live) setGot({ key: want, src }); });
+    return () => { live = false; };
+  }, [want]); // eslint-disable-line react-hooks/exhaustive-deps
+  const src = got.key === want && got.src !== failed ? got.src : undefined;
   return (
     <div className="flex w-[150px] flex-col items-center gap-2 text-center sm:w-[180px]">
       <div className="relative h-[150px] w-[150px] overflow-hidden rounded-full bg-white/10 ring-2 ring-white/20 sm:h-[180px] sm:w-[180px]">
         {src
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={src} alt={p?.name ?? team} className="h-full w-full object-cover object-top" />
-          : <div className="grid h-full w-full place-items-center"><Crest src={crest} name={team} size={110} /></div>}
-        {src && <span className="absolute bottom-2 right-2 rounded-full bg-white p-1"><Crest src={crest} name={team} size={30} /></span>}
+          ? <img key={src} src={src} alt="" onError={() => setFailed(src)} className="h-full w-full object-cover object-top" />
+          : <div className="grid h-full w-full place-items-center"><Crest key={crest} src={crest} name={team} size={110} /></div>}
+        {src && <span className="absolute bottom-2 right-2 rounded-full bg-white p-1"><Crest key={crest} src={crest} name={team} size={30} /></span>}
       </div>
       <div className="font-semibold leading-tight text-white">{p?.name ?? team}</div>
       {p?.goals != null && <div className="text-xs text-white/60">{p.goals} but{p.goals > 1 ? "s" : ""} cette saison</div>}
@@ -79,9 +101,9 @@ export function ArenaDuel({ matchId, home, away, crests }: { matchId: number; ho
   useEffect(() => { let live = true; setD(undefined); load(matchId).then((x) => live && setD(x)); return () => { live = false; }; }, [matchId]);
   return (
     <div className="flex items-start justify-center gap-4 sm:gap-8">
-      <Star p={d?.featured?.home ?? null} team={home} crest={crests[0]} />
+      <Star key={matchId + "h"} p={d?.featured?.home ?? null} team={home} crest={crests[0]} />
       <span className="mt-16 font-display text-2xl font-bold italic text-white/80 sm:mt-20">VS</span>
-      <Star p={d?.featured?.away ?? null} team={away} crest={crests[1]} />
+      <Star key={matchId + "a"} p={d?.featured?.away ?? null} team={away} crest={crests[1]} />
     </div>
   );
 }
