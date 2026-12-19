@@ -36,12 +36,12 @@ export function Header({ ai = false }: { ai?: boolean }) {
         <nav className="ml-4 hidden items-center gap-1 lg:flex">
           {nav.map((n) => (
             <Link key={n.href} href={n.href}
-              className={`rounded-full px-2 py-2 text-sm font-medium transition ${active(n.href) ? "bg-night text-white dark:bg-brand dark:text-night" : "text-ink-2 hover:bg-surface-2"}`}>
+              className={`whitespace-nowrap rounded-full px-2 py-2 text-sm font-medium transition ${active(n.href) ? "bg-night text-white dark:bg-brand dark:text-night" : "text-ink-2 hover:bg-surface-2"}`}>
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="ml-auto hidden w-full max-w-xs md:block"><SearchBox compact /></div>
+        <div className="ml-auto hidden w-full max-w-xs md:block lg:max-w-[8rem] xl:max-w-xs"><SearchBox compact /></div>
         <Link href="/plus" className="hidden items-center sm:ml-auto md:ml-0 gap-1.5 rounded-full bg-brand px-3.5 py-2 text-sm font-semibold text-night sm:flex">
           <Sparkles size={15} /> Plus
         </Link>
