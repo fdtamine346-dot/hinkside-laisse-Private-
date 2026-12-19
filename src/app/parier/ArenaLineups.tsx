@@ -29,16 +29,33 @@ export const load = (id: number) => {
   return task;
 };
 
-/** Les onze de chaque équipe (officiels ou probables) et la prédiction, à la place du stade. */
-export function ArenaLineups({ matchId, nextIds = [] }: { matchId: number; nextIds?: number[] }) {
+/** Données d'un match, avec nouvelle tentative automatique si la source a refusé (limite de requêtes). */
+function useMatchData(matchId: number) {
   const [d, setD] = useState<Data | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setD(undefined);
-    load(matchId).then((x) => live && setD(x));
-    nextIds.forEach((id) => load(id)); // précharge les matchs voisins : changement de match instantané
-    return () => { live = false; };
-  }, [matchId, nextIds.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+    const get = (tries: number) =>
+      load(matchId).then((x) => {
+        if (!live) return;
+        setD(x);
+        if (!x && tries > 0) timer = setTimeout(() => get(tries - 1), 12000);
+      });
+    get(3);
+    return () => { live = false; if (timer) clearTimeout(timer); };
+  }, [matchId]);
+  return d;
+}
+
+/** Les onze de chaque équipe (officiels ou probables) et la prédiction, à la place du stade. */
+export function ArenaLineups({ matchId, nextIds = [] }: { matchId: number; nextIds?: number[] }) {
+  const d = useMatchData(matchId);
+  useEffect(() => {
+    // précharge les matchs voisins après un court délai (évite de saturer la source quand on clique vite)
+    const t = setTimeout(() => nextIds.forEach((id) => load(id)), 1500);
+    return () => clearTimeout(t);
+  }, [nextIds.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (d === undefined) return <div className="grid gap-4 md:grid-cols-2">{[0, 1].map((i) => <div key={i} className="aspect-[4/3] animate-pulse rounded-[18px] bg-surface-2" />)}</div>;
   if (!d || (!d.home && !d.away)) return <p className="rounded-2xl border border-line p-4 text-sm text-muted">Compositions indisponibles pour ce match.</p>;
@@ -97,8 +114,7 @@ function Star({ p, team, crest }: { p: Featured | null; team: string; crest?: st
 
 /** En-tête de Parier : un joueur de chaque équipe (photo libre de droits si disponible, sinon écusson). */
 export function ArenaDuel({ matchId, home, away, crests }: { matchId: number; home: string; away: string; crests: (string | undefined)[] }) {
-  const [d, setD] = useState<Data | null | undefined>(undefined);
-  useEffect(() => { let live = true; setD(undefined); load(matchId).then((x) => live && setD(x)); return () => { live = false; }; }, [matchId]);
+  const d = useMatchData(matchId);
   return (
     <div className="flex items-start justify-center gap-4 sm:gap-8">
       <Star key={matchId + "h"} p={d?.featured?.home ?? null} team={home} crest={crests[0]} />
