@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import * as fd from "@/lib/providers/football-data";
 import * as af from "@/lib/providers/api-football";
-import { fromLambdas, involvement, predict, type Prediction } from "@/lib/predict/engine";
+import { fromLambdas, involvement, likelyScore, predict, type Prediction } from "@/lib/predict/engine";
 import { probableLineup } from "@/lib/predict/lineup";
 import { fold, levenshtein } from "@/lib/text";
 import type { DataResult, Injury, Lineup, Match, Scorer, Team, Transfer } from "@/lib/types";
@@ -289,7 +289,7 @@ export const getForecast = cache(async (match: Match, injuries: Injury[] = []): 
     ok: true,
     data: {
       pHome: base.pHome, pDraw: base.pDraw, pAway: base.pAway, lambdaHome: base.lambdaHome, lambdaAway: base.lambdaAway,
-      topScore: base.topScores[0],
+      topScore: likelyScore(base.lambdaHome, base.lambdaAway),
       scorers: top([...players(H, base.lambdaHome, match.home.id, "goals"), ...players(A, base.lambdaAway, match.away.id, "goals")]),
       assisters: top([...players(H, base.lambdaHome, match.home.id, "assists"), ...players(A, base.lambdaAway, match.away.id, "assists")]),
       allScorers, allAssisters,

@@ -42,7 +42,7 @@ export function ForecastCard({ f, home, away }: { f: Forecast; home: TeamRef; aw
             <div className="bg-brand" style={{ width: pc(f.pHome) }} /><div className="bg-white/40" style={{ width: pc(f.pDraw) }} /><div className="bg-white" style={{ width: pc(f.pAway) }} />
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-white/70 tabular"><span>{home.shortName} {pc(f.pHome)}</span><span>Nul {pc(f.pDraw)}</span><span>{away.shortName} {pc(f.pAway)}</span></div>
-          <div className="mt-3 text-sm">Score le plus probable : <b className="tabular">{f.topScore.home}–{f.topScore.away}</b></div>
+          <div className="mt-3 text-sm">Score pronostiqué : <b className="tabular">{f.topScore.home}–{f.topScore.away}</b></div>
         </div>
         <List title="Buteurs probables" icon={<Goal size={16} className="text-accent" />} items={f.scorers} />
         <List title="Passeurs probables" icon={<Handshake size={16} className="text-accent" />} items={f.assisters} />

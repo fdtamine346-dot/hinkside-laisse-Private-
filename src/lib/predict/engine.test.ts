@@ -97,3 +97,14 @@ describe("marchés complets", () => {
     expect(brace(0)).toBeCloseTo(0, 6);
   });
 });
+
+import { likelyScore } from "./engine";
+describe("score pronostiqué cohérent", () => {
+  it("le score annoncé va dans le sens du favori", () => {
+    const s = likelyScore(1.3, 0.95); // favori domicile, 1-1 est pourtant le score exact le plus fréquent
+    expect(s.outcome).toBe("home");
+    expect(s.home).toBeGreaterThan(s.away);
+    const t = likelyScore(0.9, 1.6);
+    expect(t.away).toBeGreaterThan(t.home);
+  });
+});

@@ -34,7 +34,7 @@ export function PredictionCard({ p, home, away, compact }: { p: Prediction; home
             <Mini label="Échantillon" value={`${p.sample} m.`} sub="dom./ext." />
           </div>
           <div className="mt-5">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Scores les plus probables</div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Scores exacts les plus fréquents</div>
             <div className="flex flex-wrap gap-2">
               {p.topScores.map((s) => (
                 <span key={`${s.home}-${s.away}`} className="rounded-xl border border-line px-3 py-1.5 text-sm font-semibold tabular">{s.home}–{s.away} <span className="font-normal text-muted">{pc(s.p)}</span></span>

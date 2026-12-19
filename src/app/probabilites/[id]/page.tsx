@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowLeft, Goal, Handshake, Lock, Sparkles, Target, Timer, Trophy } from "lucide-react";
+import { ArrowLeft, Goal, Handshake, Lock, ShieldCheck, Sparkles, Target, Timer, Trophy } from "lucide-react";
 import { compName, getForecast, getMatchFull, isFinished, type PlayerOdds } from "@/lib/data";
-import { brace, FIRST_HALF_SHARE, firstScorer, markets } from "@/lib/predict/engine";
+import { brace, FIRST_HALF_SHARE, firstScorer, likelyScore, markets } from "@/lib/predict/engine";
 import { Notice } from "@/components/football";
 import { Crest } from "@/components/media";
 import { LocalTime } from "@/components/LocalTime";
@@ -120,6 +120,27 @@ export default async function MatchProbabilities({ params }: { params: Promise<{
   const H = m.home, A = m.away;
   const best = Math.max(k.home, k.draw, k.away);
   const fav = best === k.draw ? null : best === k.home ? H : A;
+  const call = likelyScore(lh, la);
+  const callLabel = call.outcome === "draw" ? "Match nul" : `Victoire ${call.outcome === "home" ? H.shortName : A.shortName}`;
+
+  // Les options les plus probables du match, toutes catégories confondues (classées, sans promesse).
+  const picks = [
+    { label: `${H.shortName} ou nul`, p: k.homeOrDraw }, { label: `Nul ou ${A.shortName}`, p: k.drawOrAway },
+    { label: `${H.shortName} ou ${A.shortName} (pas de nul)`, p: k.homeOrAway },
+    { label: `Victoire ${H.shortName}`, p: k.home }, { label: `Victoire ${A.shortName}`, p: k.away },
+    ...k.lines.flatMap((l) => [
+      { label: `Plus de ${String(l.line).replace(".", ",")} buts`, p: l.over },
+      { label: `Moins de ${String(l.line).replace(".", ",")} buts`, p: 1 - l.over },
+    ]),
+    { label: "Les deux équipes marquent", p: k.btts }, { label: "Les deux équipes ne marquent pas toutes les deux", p: 1 - k.btts },
+    { label: `${H.shortName} marque`, p: k.teams.home.scores }, { label: `${A.shortName} marque`, p: k.teams.away.scores },
+    { label: "But avant la pause", p: k.firstHalf.goal },
+  ]
+    // On écarte les options quasi certaines (sans intérêt) et on garde les plus probables.
+    .filter((x) => x.p < 0.95 && x.p >= 0.6)
+    .sort((a, b) => b.p - a.p)
+    .slice(0, 6);
+  const level = (p: number) => (p >= 0.8 ? "Très probable" : p >= 0.7 ? "Probable" : "Plutôt probable");
 
   return (
     <div className="grid gap-6">
@@ -146,11 +167,30 @@ export default async function MatchProbabilities({ params }: { params: Promise<{
             ))}
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm text-white/70">
-            <span>Favori : <b className="text-white">{fav ? fav.shortName : "aucun (nul le plus probable)"}</b></span>
-            <span>Score le plus probable : <b className="text-white tabular">{k.scores[0].home}–{k.scores[0].away}</b></span>
+            <span>Pronostic : <b className="text-white">{callLabel}</b></span>
+            <span>Score pronostiqué : <b className="text-white tabular">{call.home}–{call.away}</b></span>
             <span>Buts attendus : <b className="text-white tabular">{lh.toFixed(2)} – {la.toFixed(2)}</b></span>
           </div>
         </div>
+      </section>
+
+      <section className="card p-5">
+        <div className="mb-1 flex items-center gap-2"><ShieldCheck size={18} className="text-accent" /><h2 className="section-title !text-lg">Les options les plus probables</h2></div>
+        <p className="mb-3 text-xs text-muted">Classées de la plus probable à la moins probable selon le modèle. Même à 80 %, une option perd environ une fois sur cinq : aucun pari n&apos;est sûr.</p>
+        {picks.length ? (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {picks.map((x, i) => (
+              <div key={x.label} className={`rounded-2xl p-4 ${i === 0 ? "bg-night text-white" : "bg-surface-2"}`}>
+                <div className={`text-[11px] font-bold uppercase tracking-[.12em] ${i === 0 ? "text-brand" : "text-accent"}`}>{level(x.p)}</div>
+                <div className="mt-1 font-semibold">{x.label}</div>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.round(x.p * 100)}%` }} /></div>
+                  <b className="tabular">{pc(x.p)}</b>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="text-sm text-muted">Match très ouvert : aucune option ne dépasse 60 % selon le modèle.</p>}
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -208,7 +248,8 @@ export default async function MatchProbabilities({ params }: { params: Promise<{
           <Line label="Aucun but" p={k.first.none} />
         </Block>
 
-        <Block title="Scores exacts" icon={<Target size={18} />}>
+        <Block title="Scores exacts" icon={<Target size={18} />}
+          note={`Le pronostic (${callLabel.toLowerCase()}, ${call.home}–${call.away}) part du résultat le plus probable. Le score exact le plus fréquent peut être un nul comme 1–1 même quand une équipe est favorite : les nuls se concentrent sur peu de scores, alors que les victoires se répartissent sur beaucoup (1–0, 2–0, 2–1…).`}>
           <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {k.scores.map((s, i) => (
               <div key={`${s.home}-${s.away}`} className={`rounded-xl p-3 text-center ${i === 0 ? "bg-night text-white" : "bg-surface-2"}`}>

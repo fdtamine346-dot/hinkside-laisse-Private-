@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { MapPin, Flag, Clock, ArrowLeftRight, Monitor, PlayCircle } from "lucide-react";
 import { compName, getForecast, getMatchFull, getMatchLineups, getPrediction, isFinished } from "@/lib/data";
 import { ForecastCard } from "@/components/ForecastCard";
+import { likelyScore } from "@/lib/predict/engine";
 import * as fd from "@/lib/providers/football-data";
 import { Notice, SectionHead, StatusBadge, MatchRow } from "@/components/football";
 import { Crest, Portrait } from "@/components/media";
@@ -143,7 +144,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                   <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                     <span className="font-semibold">Prédiction avec ces compositions</span>
                     <span className="tabular">{m.home.shortName} <b>{Math.round(prediction.data.pHome * 100)} %</b> · Nul <b>{Math.round(prediction.data.pDraw * 100)} %</b> · {m.away.shortName} <b>{Math.round(prediction.data.pAway * 100)} %</b></span>
-                    <span className="text-muted">Score le plus probable : <b className="text-ink">{prediction.data.topScores[0].home}–{prediction.data.topScores[0].away}</b></span>
+                    <span className="text-muted">Score pronostiqué : <b className="text-ink">{likelyScore(prediction.data.lambdaHome, prediction.data.lambdaAway).home}–{likelyScore(prediction.data.lambdaHome, prediction.data.lambdaAway).away}</b></span>
                   </div>
                 )}
                 <div className="grid gap-4 md:grid-cols-2">

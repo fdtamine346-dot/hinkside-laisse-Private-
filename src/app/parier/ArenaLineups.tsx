@@ -65,7 +65,7 @@ export function ArenaLineups({ matchId, nextIds = [] }: { matchId: number; nextI
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-semibold">{d.official ? "Compositions officielles" : "Compositions probables · estimation ThinkSide"}</span>
         {d.prediction && (
-          <span className="tabular text-muted">Prédiction : {d.match.home.shortName} <b className="text-ink">{pc(d.prediction.pHome)}</b> · Nul <b className="text-ink">{pc(d.prediction.pDraw)}</b> · {d.match.away.shortName} <b className="text-ink">{pc(d.prediction.pAway)}</b> · score probable <b className="text-ink">{d.prediction.topScore.home}–{d.prediction.topScore.away}</b></span>
+          <span className="tabular text-muted">Prédiction : {d.match.home.shortName} <b className="text-ink">{pc(d.prediction.pHome)}</b> · Nul <b className="text-ink">{pc(d.prediction.pDraw)}</b> · {d.match.away.shortName} <b className="text-ink">{pc(d.prediction.pAway)}</b> · score pronostiqué <b className="text-ink">{d.prediction.topScore.home}–{d.prediction.topScore.away}</b></span>
         )}
       </div>
       <div className="grid gap-4 md:grid-cols-2">

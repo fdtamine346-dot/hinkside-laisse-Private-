@@ -241,3 +241,20 @@ const rate = (p: number) => -Math.log(Math.max(1e-9, 1 - Math.min(p, 0.999)));
 export const brace = (p: number) => { const r = rate(p); return 1 - Math.exp(-r) * (1 + r); };
 /** Probabilité d'être le premier buteur du match. */
 export const firstScorer = (p: number, lh: number, la: number) => (rate(p) / (lh + la)) * (1 - Math.exp(-(lh + la)));
+
+/**
+ * Score pronostiqué cohérent avec le résultat pronostiqué :
+ * on choisit d'abord le résultat le plus probable (1, N ou 2), puis le score le plus probable DANS ce résultat.
+ * (Le score exact le plus fréquent est souvent un nul, 1-1, même quand une équipe est favorite,
+ * car les nuls se concentrent sur peu de scores alors que les victoires se répartissent sur beaucoup.)
+ */
+export function likelyScore(lh: number, la: number) {
+  const m = scoreMatrix(lh, la);
+  let pH = 0, pD = 0, pA = 0;
+  m.forEach((row, i) => row.forEach((p, j) => { if (i > j) pH += p; else if (i === j) pD += p; else pA += p; }));
+  const outcome: "home" | "draw" | "away" = pH >= pD && pH >= pA ? "home" : pA >= pD ? "away" : "draw";
+  const fits = (i: number, j: number) => (outcome === "home" ? i > j : outcome === "away" ? i < j : i === j);
+  let best = { home: 0, away: 0, p: -1 };
+  m.forEach((row, i) => row.forEach((p, j) => { if (fits(i, j) && p > best.p) best = { home: i, away: j, p }; }));
+  return { ...best, outcome };
+}
