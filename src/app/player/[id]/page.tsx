@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { AvailabilityPress, PlayerPress } from "@/components/PlayerPress";
-import { seasonTotals, seasonWindow } from "@/lib/player-season";
+import { recentForm, seasonTotals, seasonWindow } from "@/lib/player-season";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -65,7 +65,9 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const stats = seasonTotals(season.ok ? season.data.aggregations : null, details.rows, ranking);
   const seasonLine = league && stats.sources.length ? stats : undefined;
   const photo = af.matchPhoto(photos, p.name);
-  const recent = pm.ok ? pm.data.matches.filter(isFinished) : [];
+  const recent = pm.ok ? pm.data.matches.filter(isFinished).sort((a,b) => Date.parse(b.utcDate) - Date.parse(a.utcDate)) : [];
+  const form = pm.ok ? recentForm(pm.data.aggregations, pm.data.matches.map(m => m.status)) : [];
+  const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
   const scope = league ? compName(league.code) : "Toutes compétitions suivies";
   const metrics = [
     ["Matchs joués", stats.played, Goal], ["Titularisations", stats.starts, Shirt],
@@ -145,9 +147,22 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         </div>
 
         <div className="grid content-start gap-6">
+          <section className="card p-4">
+            <SectionHead title="Forme récente" />
+            {form.length ? <>
+              <p className="my-3 text-xs text-muted">{recent.length} rencontre{recent.length > 1 ? "s" : ""} · {dateLabel(recent[recent.length-1].utcDate)} au {dateLabel(recent[0].utcDate)}</p>
+              <dl className="grid grid-cols-3 gap-2">
+                {form.map(([label,value]) => <div key={label} className="flex flex-col-reverse rounded-xl bg-brand/10 px-1 py-3 text-center">
+                  <dt className="text-xs text-muted">{label}</dt>
+                  <dd className="font-display text-2xl font-bold tabular">{value}</dd>
+                </div>)}
+              </dl>
+              <p className="mt-3 text-xs text-muted">football-data.org · Toutes compétitions suivies. Le temps de jeu indique le rythme des matchs, sans évaluer la condition physique.</p>
+            </> : <p className="mt-2 text-sm text-muted">{pm.ok ? "Les performances individuelles récentes ne sont pas disponibles pour cette période." : pm.message}</p>}
+          </section>
           <div className="card overflow-hidden">
             <div className="px-4 pt-4"><SectionHead title="Derniers matchs" /></div>
-            {recent.length ? <div className="divide-y divide-line">{recent.slice(-8).reverse().map((m) => <MatchRow key={m.id} m={m} highlight={team?.id} />)}</div>
+            {recent.length ? <div className="divide-y divide-line">{recent.map((m) => <MatchRow key={m.id} m={m} highlight={team?.id} />)}</div>
               : <p className="p-4 text-sm text-muted">{pm.ok ? "Aucun match récent enregistré." : pm.message}</p>}
           </div>
           {team && process.env.ODDS_API_KEY && (

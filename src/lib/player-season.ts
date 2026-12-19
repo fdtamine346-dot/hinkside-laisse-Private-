@@ -82,3 +82,17 @@ export function reports(items: Absence[], id: number, from: string) {
       return [{ id, date, status, reason: i.player?.reason, competition: i.league?.name }];
     });
 }
+
+// Keep the provider's aggregates tied to the exact match list they describe.
+export function recentForm(raw: Record<string, unknown> | null, statuses: string[]) {
+  if (!statuses.length || statuses.some(s => s !== "FINISHED")) return [];
+  const s = seasonTotals(raw, []);
+  if ((s.played ?? 0) > statuses.length || (s.starts ?? 0) > (s.played ?? statuses.length)) return [];
+  const items: [string, number | undefined][] = [
+    ["Matchs joués", s.played], ["Titularisations", s.starts], ["Minutes", s.minutes],
+    ["Min / match", s.minutes !== undefined && s.played ? Math.round(s.minutes / s.played) : undefined],
+    ["Buts", s.goals], ["Passes déc.", s.assists],
+    ["Jaunes", s.yellow], ["Seconds jaunes", s.second], ["Rouges directs", s.red],
+  ];
+  return items.filter((i): i is [string, number] => i[1] !== undefined);
+}

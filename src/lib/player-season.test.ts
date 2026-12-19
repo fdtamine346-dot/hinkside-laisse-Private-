@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { reports, seasonTotals, seasonWindow, uniquePlayer } from "./player-season";
+import { recentForm, reports, seasonTotals, seasonWindow, uniquePlayer } from "./player-season";
 
 test("saisons européenne et brésilienne en janvier", () => {
   const now = new Date("2027-01-05T00:00:00Z");
@@ -22,4 +22,14 @@ test("les absences sont datées, dédoublonnées et filtrées par identifiant", 
   const one = {player:{id:2,type:"Questionable"}, fixture:{id:7,date:"2026-11-17"}};
   expect(reports([one,one,{...one,player:{id:4}},{...one,fixture:{id:9,date:"2026-01-01"}}],2,"2026-07-01"))
     .toEqual([expect.objectContaining({status:"Participation incertaine",id:7})]);
+});
+
+test("forme récente sur la période exacte, sans confondre zéro et valeur absente", () => {
+  const raw = { matchesOnPitch: 2, minutesPlayed: 149, goals: 0 };
+  expect(recentForm(raw, ["FINISHED","FINISHED"])).toEqual([
+    ["Matchs joués", 2], ["Minutes", 149], ["Min / match", 75], ["Buts", 0],
+  ]);
+  expect(recentForm(raw, ["FINISHED","TIMED"])).toEqual([]);
+  expect(recentForm(raw, ["FINISHED"])).toEqual([]);
+  expect(recentForm(null, ["FINISHED"])).toEqual([]);
 });
