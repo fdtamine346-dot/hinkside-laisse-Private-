@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { AFFICHE_MIN, orderGames } from "./affiches";
 import { marketKeys } from "./markets";
 import { Crest } from "@/components/media";
 import s from "./clubs.module.css";
@@ -15,6 +16,7 @@ type Game = {
   names: string[];
   ids: number[];
   logos: (string | undefined)[];
+  fame: number;
 };
 type Book = {
   key: string;
@@ -188,12 +190,44 @@ export function Slip({
     return () => clearInterval(t);
   }, []);
   const upcoming = games.filter((g) => Date.parse(g.date) > now);
-  const list = upcoming.filter((g) =>
-    [g.home, g.away, g.league]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase().trim()),
+  // Plus grosse cote 1N2 chez l'opérateur choisi (null si les cotes ne sont pas encore chargées).
+  function topOdds(g: Game) {
+    const e = matchEvent(g, odds[g.code] || []);
+    if (!e) return null;
+    const best = [g.home, "Nul", g.away]
+      .map((v) => quotes(g, 0, v, e, now, operator)[0]?.price ?? 0)
+      .reduce((a, b) => Math.max(a, b), 0);
+    return best > 1 ? best : null;
+  }
+  const list = orderGames(
+    upcoming.filter((g) =>
+      [g.home, g.away, g.league]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase().trim()),
+    ),
+    topOdds,
   );
+  // Charge les cotes de chaque compétition affichée, une à une (cache partagé de 6 h et quota protégé côté serveur).
+  const codes = connected ? Array.from(new Set(upcoming.map((g) => g.code))).join(",") : "";
+  useEffect(() => {
+    if (!codes) return;
+    const controller = new AbortController();
+    const timers = codes.split(",").map((c, i) =>
+      setTimeout(() => {
+        fetch("/parier/odds?code=" + encodeURIComponent(c), { signal: controller.signal })
+          .then((r) => r.json())
+          .then((data) =>
+            setOdds((old) => (old[c]?.length ? old : { ...old, [c]: Array.isArray(data) ? data : [] })),
+          )
+          .catch(() => {});
+      }, 900 + i * 700),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      controller.abort();
+    };
+  }, [codes]);
   const current = list.find((g) => g.id === focus) || list[0];
   const index = list.indexOf(current);
   const id = current?.id;
@@ -398,7 +432,7 @@ export function Slip({
               : "Cotes indicatives · Cache de 6 h · Vérifie le prix chez l’opérateur"}
           </p>
           {!list.length && <p>Aucun match à venir pour cette recherche.</p>}
-          {list.map((g) => {
+          {list.map((g, i) => {
             const opts = [
               [g.home, "Nul", g.away],
               players[g.id] || [],
@@ -421,8 +455,15 @@ export function Slip({
               v,
               offers: prices(g, market, v),
             }));
+            const head =
+              i === 0 && g.fame >= AFFICHE_MIN
+                ? "Les grandes affiches"
+                : g.fame < AFFICHE_MIN && (i === 0 || list[i - 1].fame >= AFFICHE_MIN)
+                  ? "Les plus grosses cotes"
+                  : "";
             return (
               <article key={g.id}>
+                {head && <strong className={s.head}>{head}</strong>}
                 <small>
                   {g.league} · {label(g.date)}
                 </small>

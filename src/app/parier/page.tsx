@@ -2,13 +2,14 @@ import { enabled } from "@/lib/account";
 import Link from "next/link";
 import { getMatchesForDay } from "@/lib/data";
 import { Slip } from "./Slip";
+import { afficheScore, orderGames } from "./affiches";
 
 export const dynamic = "force-dynamic";
 
 export default async function BettingPage() {
   const result = await getMatchesForDay(0); // même requête en cache que l'accueil et ThinkLive
   const games = result.ok
-    ? result.data
+    ? orderGames(result.data
         .filter(
           (m) =>
             ["SCHEDULED", "TIMED"].includes(m.status) &&
@@ -27,7 +28,8 @@ export default async function BettingPage() {
           ids: [m.home.id, m.away.id],
           logos: [m.home.crest, m.away.crest],
           names: [m.home.shortName, m.away.shortName],
-        }))
+          fame: afficheScore(m.home.id, m.away.id, m.competition.code),
+        })))
     : [];
   return (
     <section className="grid gap-5">
