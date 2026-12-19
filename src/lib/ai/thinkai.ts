@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { language } from "@/lib/locale";
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import * as fd from "@/lib/providers/football-data";
@@ -86,7 +88,8 @@ export async function askThinkAI(history: ChatTurn[], context?: string) {
   }
   const client = new Anthropic();
   const today = new Date().toISOString().slice(0, 10);
-  const system = `${SYSTEM}\nDate du jour : ${today}.${context ? `\nContexte de la page consultée par l'utilisateur : ${context}` : ""}`;
+  const locale=language((await cookies()).get("ts-lang")?.value);
+  const system = `${SYSTEM.replace("en français", {fr:"en français",es:"en espagnol",en:"en anglais"}[locale])}\nDate du jour : ${today}.${context ? `\nContexte de la page consultée par l'utilisateur : ${context}` : ""}`;
   const messages: Anthropic.MessageParam[] = history.slice(-10).map((t) => ({ role: t.role, content: t.content }));
   const sources = new Set<string>();
 

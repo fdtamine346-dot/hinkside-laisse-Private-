@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { cookies, headers } from "next/headers";
+import { language } from "@/lib/locale";
+import { Runtime } from "@/components/Runtime";
 import Link from "next/link";
 import "./globals.css";
 import { Header } from "@/components/Header";
@@ -16,10 +19,12 @@ export const viewport: Viewport = { themeColor: [{ media: "(prefers-color-scheme
 // Applique le thème avant l'affichage (évite le flash blanc en mode sombre).
 const themeScript = `try{var p=JSON.parse(localStorage.getItem('thinkside.myside.v1')||'{}');var t=p.theme||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');else if(p.accent)document.documentElement.style.setProperty('--accent',p.accent)}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang=language((await cookies()).get("ts-lang")?.value);
+  const entry=(await headers()).get("x-think-entry")==="1";
   const status = dataStatus();
   return (
-    <html lang="fr" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body className="min-h-screen">
         {status.mock && (
@@ -27,9 +32,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             MODE TEST — données fictives servies par un serveur local. Aucun score, effectif ou classement affiché n&apos;est réel.
           </div>
         )}
-        <Header ai={status.ai} />
+        <Runtime lang={lang} entry={entry} />
+        {!entry && <Header ai={status.ai} />}
         <main className="mx-auto max-w-7xl px-4 pb-20 pt-6 lg:px-6">{children}</main>
-        <footer className="border-t border-line bg-surface pb-16 lg:pb-0">
+        {!entry && <><footer className="border-t border-line bg-surface pb-16 lg:pb-0">
           <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm lg:grid-cols-4 lg:px-6">
             <div className="lg:col-span-2">
               <div className="flex items-center gap-2 font-display text-lg font-bold"><LogoMark size={26} /> ThinkSide</div>
@@ -44,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
         </footer>
-        <BottomNav ai={status.ai} />
+        <BottomNav ai={status.ai} /></>}
       </body>
     </html>
   );

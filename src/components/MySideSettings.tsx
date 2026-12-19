@@ -1,4 +1,6 @@
 "use client";
+import { Languages,Privacy,syncZone,cookie } from "./Preferences";
+import { language } from "@/lib/locale";
 import { useState } from "react";
 import { Settings, Clock, Ticket, Wind, Search, Download, Upload, Trash2, ShieldCheck } from "lucide-react";
 import { DEFAULT_PREFS, readPrefs, useMySide, writePrefs, type MySidePrefs } from "./myside-store";
@@ -7,12 +9,13 @@ const ZONES: [string, string][] = [
   ["auto", "Automatique (heure de mon appareil)"], ["Europe/Paris", "France · Paris"], ["Europe/London", "Royaume-Uni · Londres"],
   ["Europe/Madrid", "Espagne · Madrid"], ["Africa/Casablanca", "Maroc · Casablanca"], ["Africa/Algiers", "Algérie · Alger"],
   ["Africa/Dakar", "Sénégal · Dakar"], ["America/Montreal", "Canada · Montréal"], ["America/New_York", "États-Unis · New York"],
+  ["Atlantic/Canary","Canarias"],["Australia/Brisbane","Brisbane"],["Australia/Adelaide","Adelaide"],["Australia/Darwin","Darwin"],["Australia/Melbourne","Melbourne"],["Australia/Hobart","Hobart"],
   ["Australia/Perth", "Australie · Perth"], ["Australia/Sydney", "Australie · Sydney"], ["Asia/Dubai", "Émirats · Dubaï"],
 ];
 
 /** Paramètres MySide : réglages importants du site, enregistrés sur cet appareil. */
-export function MySideSettings() {
-  const { prefs, update } = useMySide();
+export function MySideSettings({owner}:{owner:boolean}) {
+  const { prefs, update, ready } = useMySide();
   const [msg, setMsg] = useState<string | null>(null);
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(null), 3000); };
 
@@ -41,11 +44,17 @@ export function MySideSettings() {
     <section id="parametres" className="card grid gap-4 p-5">
       <h2 className="section-title flex items-center gap-2"><Settings size={18} className="text-accent" />Paramètres</h2>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Languages lang={language(!ready ? undefined : cookie("ts-lang"))} />
+        {owner && <a className="rounded-full bg-brand px-5 py-2 font-bold text-night" href="/myside/dashboard">Dashboard →</a>}
+        <a className="underline" href="/connexion">Mon compte · Déconnexion</a>
+      </div>
+      <Privacy lang={language(!ready ? undefined : cookie("ts-lang"))} />
       <div className="grid gap-3 md:grid-cols-2">
         <div className={row}>
           <Clock size={16} className="text-muted" />
           <span className="flex-1"><span className="block text-sm font-semibold">Fuseau horaire des matchs</span><span className="text-xs text-muted">Heures de coup d&apos;envoi affichées dans ce fuseau.</span></span>
-          <select value={prefs.timeZone ?? "auto"} onChange={(e) => update({ timeZone: e.target.value })}
+          <select value={prefs.timeZone ?? "auto"} onChange={(e) => {update({ timeZone: e.target.value }); syncZone(); location.reload();}}
             className="h-10 rounded-xl border border-line bg-surface px-3 text-sm" aria-label="Fuseau horaire">
             {ZONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
@@ -75,7 +84,7 @@ export function MySideSettings() {
         {msg && <p className="mt-2 text-sm font-semibold text-accent" role="status">{msg}</p>}
       </div>
 
-      <p className="flex items-start gap-2 text-xs text-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0" />Tes réglages restent sur cet appareil : ThinkSide ne les envoie nulle part. Exporte-les pour les retrouver sur un autre appareil.</p>
+      <p className="flex items-start gap-2 text-xs text-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0" />Exporte tes réglages pour les retrouver sur un autre appareil.</p>
     </section>
   );
 }

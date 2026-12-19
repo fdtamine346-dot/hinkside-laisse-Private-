@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { language, zone, localDay } from "@/lib/locale";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { COMPETITION_META, compName, dataStatus, dayRange, getMatchesForDay, isLive, sortByCompetition } from "@/lib/data";
@@ -9,17 +11,23 @@ import type { Match } from "@/lib/types";
 export const metadata: Metadata = { title: "ThinkLive — centre de matchs" };
 export const dynamic = "force-dynamic";
 
-const DAYS_FR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+
 
 export default async function Live({ searchParams }: { searchParams: Promise<{ day?: string; comp?: string; live?: string }> }) {
   if (!dataStatus().footballData) return <SetupNotice />;
   const sp = await searchParams;
-  const day = Math.max(-14, Math.min(14, Number(sp.day ?? 0) || 0));
+  const day = Math.max(-14, Math.min(14, Math.trunc(Number(sp.day ?? 0) || 0)));
   const comp = sp.comp && COMPETITION_META[sp.comp] ? sp.comp : undefined;
   const liveOnly = sp.live === "1";
-  const date = dayRange(day);
-  const r = await getMatchesForDay(day);
-  let matches: Match[] = r.ok ? r.data.filter((m) => m.utcDate.slice(0, 10) === date) : [];
+  const jar=await cookies();
+  const tz=zone(jar.get("ts-zone")?.value);
+  const lang=language(jar.get("ts-lang")?.value);
+  const now=new Date();
+  const date=localDay(now,tz,day);
+  const offset=Math.round((Date.parse(date)-Date.parse(dayRange(0)))/86400000);
+  const [r,prev,next]=await Promise.all([offset,offset-1,offset+1].map(o=>getMatchesForDay(o)));
+  const pool=[...new Map([r,prev,next].flatMap(x=>x.ok?x.data:[]).map(m=>[m.id,m])).values()];
+  let matches: Match[]=pool.filter(m=>localDay(new Date(m.utcDate),tz)===date).sort((a,b)=>a.utcDate.localeCompare(b.utcDate));
   const compsToday = [...new Set(matches.map((m) => m.competition.code))];
   if (comp) matches = matches.filter((m) => m.competition.code === comp);
   if (liveOnly) matches = matches.filter(isLive);
@@ -42,11 +50,11 @@ export default async function Live({ searchParams }: { searchParams: Promise<{ d
 
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {Array.from({ length: 15 }, (_, i) => i + Math.max(-14, day - 3)).filter((o) => o <= 14).map((o) => {
-          const d = new Date(`${dayRange(o)}T12:00:00Z`);
+          const d = new Date(`${localDay(now,tz,o)}T12:00:00Z`);
           return (
             <Link key={o} href={q({ day: o })}
               className={`flex min-w-[64px] flex-col items-center rounded-2xl px-3 py-2 text-center ${o === day ? "bg-night text-white dark:bg-brand dark:text-night" : "bg-surface hover:bg-surface-2"}`}>
-              <span className="text-[11px] uppercase opacity-70">{o === 0 ? "auj." : o === -1 ? "hier" : o === 1 ? "dem." : DAYS_FR[d.getUTCDay()]}</span>
+              <span className="text-[11px] uppercase opacity-70">{o === 0 ? "auj." : o === -1 ? "hier" : o === 1 ? "dem." : d.toLocaleDateString(lang,{weekday:"short",timeZone:"UTC"})}</span>
               <span className="font-display text-lg font-bold tabular">{d.getUTCDate()}</span>
             </Link>
           );
@@ -77,7 +85,7 @@ export default async function Live({ searchParams }: { searchParams: Promise<{ d
           </div>
         ))}
       </div>
-      <p className="text-[11px] text-muted">Journées calculées en temps universel (UTC) ; heures de coup d&apos;envoi affichées dans votre fuseau horaire. Source : football-data.org.</p>
+      <p className="text-[11px] text-muted">{tz} · football-data.org</p>
     </div>
   );
 }

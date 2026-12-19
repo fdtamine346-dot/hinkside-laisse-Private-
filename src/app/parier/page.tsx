@@ -1,5 +1,5 @@
 import { enabled } from "@/lib/account";
-import Link from "next/link";
+/* eslint-disable @next/next/no-html-link-for-pages -- reinitialise the private layout on account change */
 import { getMatchesForDay } from "@/lib/data";
 import { Slip } from "./Slip";
 import { afficheScore, orderGames } from "./affiches";
@@ -37,9 +37,9 @@ export default async function BettingPage({searchParams}: {searchParams: Promise
   return (
     <section className="grid gap-5">
       {enabled && (
-        <Link className="justify-self-end text-sm underline" href="/connexion">
+        <a className="justify-self-end text-sm underline" href="/connexion">
           Mon compte · Déconnexion
-        </Link>
+        </a>
       )}
       {result.ok ? (
         <Slip key={initialClub + "/" + initialPlayer} initialClub={initialClub} initialPlayer={initialPlayer} games={games} connected={Boolean(process.env.ODDS_API_KEY)} />

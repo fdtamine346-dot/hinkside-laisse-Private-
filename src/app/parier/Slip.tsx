@@ -1,4 +1,6 @@
 "use client";
+import { cookie } from "@/components/Preferences";
+import { zone } from "@/lib/locale";
 import { useState, useEffect } from "react";
 import { AFFICHE_MIN, orderGames } from "./affiches";
 import { marketKeys } from "./markets";
@@ -65,13 +67,13 @@ const tabs = [
   "Corners",
   "Cartons",
 ];
-const label = (date: string) =>
-  new Date(date).toLocaleString("fr-FR", {
+const formatKickoff = (date: string) =>
+  new Date(date).toLocaleString(document.documentElement.lang, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Europe/Paris",
+    timeZone: zone(cookie("ts-zone")),
   });
 const norm = (x: string) =>
   x
@@ -176,6 +178,9 @@ export function Slip({
   games: Game[];
   connected: boolean;
 }) {
+  const [mounted,setMounted]=useState(false);
+  useEffect(()=>setMounted(true),[]);
+  const label=(date:string)=>mounted?formatKickoff(date):"…";
   const [operator, setOperator] = useState("winamax_fr");
   const [extra, setExtra] = useState<Record<string, EventOdds>>({});
   const [now, setNow] = useState(0),
@@ -355,7 +360,7 @@ export function Slip({
         <div>
           <strong>FOOTBALL　 /　 18+</strong>
           <h1>Parier</h1>
-          <p>Pronostics · 90 minutes · Heure de Paris</p>
+          <p>Pronostics · 90 minutes · Heure locale</p>
           {current && (
             <div className={s.pager}>
               <button

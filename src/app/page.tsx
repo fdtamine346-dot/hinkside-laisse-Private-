@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { zone,localDay } from "@/lib/locale";
 import { PlayerBackdrop } from "@/components/PlayerBackdrop";
 import Link from "next/link";
 import { Trophy, Radio, CalendarDays } from "lucide-react";
@@ -32,8 +34,9 @@ export default async function Home() {
     getMatchesForDay(0), fd.getStandings("PL"), fd.getStandings("FL1"), fd.getScorers("PL", 6), fd.getScorers("FL1", 6),
   ]);
   const matches = mr.ok ? mr.data : [];
-  const today = new Date().toISOString().slice(0, 10);
-  const todays = sortByCompetition(matches.filter((m) => m.utcDate.slice(0, 10) === today));
+  const tz=zone((await cookies()).get("ts-zone")?.value);
+  const today = localDay(new Date(),tz);
+  const todays = sortByCompetition(matches.filter((m) => localDay(new Date(m.utcDate),tz) === today));
   const live = matches.filter(isLive);
   const results = matches.filter(isFinished).sort((a, b) => b.utcDate.localeCompare(a.utcDate)).slice(0, 8);
   const featured = pickFeatured(matches);

@@ -11,7 +11,7 @@ const ACCENTS = ["#087C56", "#0B63CE", "#D7263D", "#7A3FD1", "#E07A00", "#0F172A
 const AVATARS = ["⚽", "🦁", "🦅", "🐓", "🐺", "🔥", "⭐", "🧠"];
 const COMPS: [string, string][] = [["CL", "Ligue des champions"], ["PL", "Premier League"], ["FL1", "Ligue 1"], ["PD", "LaLiga"], ["SA", "Serie A"], ["BL1", "Bundesliga"], ["PPL", "Liga Portugal"], ["DED", "Eredivisie"], ["BSA", "Brasileirão"]];
 
-export function MySideEditor() {
+export function MySideEditor({owner=false}:{owner?:boolean}={}) {
   const { prefs, update, ready } = useMySide();
   if (!ready) return <div className="h-96" />;
   const favClub = prefs.clubs[0];
@@ -103,10 +103,10 @@ export function MySideEditor() {
         </section>
       </div>
 
-      <MySideSettings />
+      <MySideSettings owner={owner} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <span>Tes préférences sont enregistrées sur cet appareil. La synchronisation entre appareils arrivera avec la création de compte.</span>
+        <span>Ta personnalisation est enregistrée sur cet appareil.</span>
         <button onClick={() => { if (confirm("Réinitialiser MySide sur cet appareil ?")) update(DEFAULT_PREFS); }} className="flex items-center gap-1.5 font-semibold text-rose-600"><Trash2 size={14} />Réinitialiser</button>
       </div>
     </div>

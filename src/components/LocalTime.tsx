@@ -16,8 +16,8 @@ export function LocalTime({ iso, mode = "time" }: { iso: string; mode?: "time" |
     const p = readPrefs();
     if (p.timeZone && p.timeZone !== "auto") opts.timeZone = p.timeZone;
     if (opts.hour) opts.hour12 = Boolean(p.hour12);
-    try { setTxt(new Intl.DateTimeFormat("fr-FR", opts).format(d)); }
-    catch { setTxt(new Intl.DateTimeFormat("fr-FR", { ...opts, timeZone: undefined }).format(d)); }
+    try { setTxt(new Intl.DateTimeFormat(document.documentElement.lang, opts).format(d)); }
+    catch { setTxt(new Intl.DateTimeFormat(document.documentElement.lang, { ...opts, timeZone: undefined }).format(d)); }
   }, [iso, mode]);
   return <time dateTime={iso} suppressHydrationWarning>{txt || "\u00a0"}</time>;
 }

@@ -1,5 +1,6 @@
+import { isOwner } from "@/lib/visits";
 import type { Metadata } from "next";
 import { MySideEditor } from "@/components/MySideEditor";
 
 export const metadata: Metadata = { title: "MySide" };
-export default function MySidePage() { return <MySideEditor />; }
+export default async function MySidePage() { return <MySideEditor owner={await isOwner()} />; }

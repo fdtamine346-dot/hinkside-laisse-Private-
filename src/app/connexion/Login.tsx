@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { Languages, cookie, syncZone } from "@/components/Preferences";
+import { language, returnPath, type Lang } from "@/lib/locale";
 import { useState, useEffect, useRef } from "react";
 import s from "./login.module.css";
 type Mode = "login" | "signup" | "forgot" | "reset" | "refresh" | "logout";
@@ -42,6 +43,7 @@ export function Login({
   logged: boolean;
   renew: boolean;
 }) {
+  const [lang,select]=useState<Lang>();
   const [mode, setMode] = useState<Mode>(
     logged ? "logout" : renew ? "refresh" : "login",
   );
@@ -52,6 +54,8 @@ export function Login({
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    syncZone();
+    if(cookie("ts-lang")) select(language(cookie("ts-lang")));
     const params = new URLSearchParams(location.hash.slice(1));
     if (location.hash) history.replaceState(null, "", location.pathname);
     if (params.get("type") === "recovery" && params.get("access_token")) {
@@ -63,7 +67,7 @@ export function Login({
       setMessage("Ce lien a expiré. Demande un nouveau lien.");
     else if (params.get("type") === "signup")
       setMessage("Adresse confirmée. Connecte-toi.");
-    if (renew)
+    if (renew && cookie("ts-lang"))
       void send({ mode: "refresh" }).then((result) => {
         if (result.ok) location.replace(destination());
         else setMode("login");
@@ -71,7 +75,7 @@ export function Login({
   }, [renew]);
   function destination() {
     const next = new URLSearchParams(location.search).get("next") ?? "/";
-    return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/connexion") ? next : "/";
+    return returnPath(next);
   }
   function change(m: Mode) {
     setMode(m);
@@ -79,11 +83,21 @@ export function Login({
   }
   return (
     <div className={s.wrap}>
+      <div className="text-center">
+        <div className="font-display text-3xl font-bold">Think<span className="text-accent">Side</span></div>
+        {!lang && <p translate="no" className="mt-4">Choisis ta langue · Choose your language · Elige tu idioma</p>}
+        <Languages lang={lang} choose={v=>{
+          select(v);
+          if(mode==="refresh" || mode==="logout" && !lang) location.reload();
+          else window.dispatchEvent(new Event("ts-language"));
+        }}/>
+      </div>
+      {lang && <>
       <div className={s.panel}>
         <section>
           <div>
             <small>ACCÈS GRATUIT　 /　 18+</small>
-            <h1>Accéder à Parier</h1>
+            <h1>Bienvenue sur ThinkSide</h1>
           </div>
         </section>
         <form
@@ -105,11 +119,12 @@ export function Login({
               token: token.current,
             });
             if (result.ok && mode === "login") {
+              document.cookie="ts-visits=; Path=/; Max-Age=0";
               location.replace(destination());
               return;
             }
             if (result.ok && mode === "logout") {
-              location.replace("/connexion");
+              document.cookie="ts-visits=; Path=/; Max-Age=0"; location.replace("/connexion");
               return;
             }
             if (result.ok && mode === "reset") {
@@ -126,11 +141,11 @@ export function Login({
               ? "Aperçu · Les comptes ne sont pas encore activés."
               : mode === "logout"
                 ? "Tu es connecté à ThinkSide."
-                : "Retrouve tes matchs et compare les cotes."}
+                : "Retrouve tes matchs, tes joueurs et tes statistiques."}
           </p>
           <fieldset disabled={!enabled || busy || mode === "refresh"}>
             {mode === "logout" ? (
-              <Link href="/">Aller sur ThinkSide</Link>
+              <button type="button" onClick={()=>location.replace(destination())}>Aller sur ThinkSide</button>
             ) : (
               <>
                 {mode !== "reset" && (
@@ -227,7 +242,7 @@ export function Login({
         <a href="https://creativecommons.org/licenses/by-sa/4.0/">
           CC BY-SA 4.0
         </a>
-      </footer>
+      </footer></>}
     </div>
   );
 }
