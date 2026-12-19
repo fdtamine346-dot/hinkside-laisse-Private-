@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { PlayerPress } from "@/components/PlayerPress";
+import { AvailabilityPress, PlayerPress } from "@/components/PlayerPress";
 import { seasonTotals, seasonWindow } from "@/lib/player-season";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -135,6 +135,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                 <strong>{item.status}</strong>{item.reason && item.reason !== "Unknown" && <> · {item.reason}</>}
               </div>)}</div>
             <p className="mt-2 text-xs text-muted">Chaque signalement concerne un match précis. La disponibilité actuelle reste à confirmer par le club.</p>
+            <Suspense fallback={null}><AvailabilityPress name={p.name} club={team?.shortName} /></Suspense>
             <a className="mt-2 inline-block text-sm text-accent" href={"https://news.google.com/search?hl=fr&gl=FR&ceid=FR:fr&q="+encodeURIComponent('"'+p.name+'" '+(team?.shortName ?? "")+' (blessure OR retour OR absence) when:30d')} target="_blank" rel="noopener noreferrer">Rechercher les dernières annonces dans la presse ↗</a>
           </Block>
           <Block title="Sources" icon={<Info size={16} className="text-accent" />}>
