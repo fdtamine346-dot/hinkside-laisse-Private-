@@ -1,3 +1,4 @@
+import { metricsFor, rating } from "@/lib/performance";
 import { Suspense } from "react";
 import { AvailabilityPress, PlayerPress } from "@/components/PlayerPress";
 import { recentForm, seasonTotals, seasonWindow } from "@/lib/player-season";
@@ -127,6 +128,14 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                 Données indisponibles pour cette saison · {metrics.filter(([,v]) => v === undefined).map(([l]) => l).join(", ")}
               </p>}
             </> : <p className="py-3 text-sm text-muted">{season.ok ? "Aucune statistique publiée pour cette période." : season.message}</p>}
+            {"restricted" in details && details.restricted && <p className="mt-2 text-xs text-muted">API-Football limite l’accès à cette saison. Seules les autres sources disponibles sont affichées.</p>}
+            {details.rows.map((row,i) => (rating(row) || metricsFor(row).length > 0) && (
+              <div key={i} className="mt-4 border-t border-line pt-3">
+                <p className="text-xs font-semibold text-accent">{row.team?.name} · {row.league?.name} · API-Football</p>
+                {rating(row) && <Line icon={<Goal size={15}/>} label="Note moyenne" value={rating(row)+" / 10"}/>}
+                {metricsFor(row).map(([label,value]) => <Line key={label} icon={<Info size={14}/>} label={label} value={value}/>)}
+              </div>
+            ))}
           </Block>
           <Block title="Santé et disponibilité" icon={<HeartPulse size={16} className="text-accent" />} open>
             <p className="text-xs text-accent">API-Football · Saison {window.label}</p>

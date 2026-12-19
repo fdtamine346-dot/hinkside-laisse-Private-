@@ -1,3 +1,4 @@
+import { metricsFor, rating } from "@/lib/performance";
 import Link from "next/link";
 import type { Lineup, LineupPlayer, TeamRef } from "@/lib/types";
 import { Crest, Portrait } from "./media";
@@ -45,6 +46,7 @@ export function PitchLineup({ lineup, team, compact }: { lineup: Lineup; team: T
                       {p.number != null && <span className="absolute -bottom-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-night px-1 text-[10px] font-bold text-white">{p.number}</span>}
                       {p.captain && <span className="absolute -left-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-brand text-[9px] font-bold text-night">C</span>}
                     </div>
+                    <Grade player={p} />
                     <span className="line-clamp-1 rounded bg-black/35 px-1 text-[11px] font-semibold leading-tight text-white">{p.name.split(" ").slice(-1)[0]}</span>
                   </div>
                 );
@@ -62,14 +64,31 @@ export function PitchLineup({ lineup, team, compact }: { lineup: Lineup; team: T
             <div className="flex flex-wrap gap-2">
               {lineup.bench.map((p) => (
                 <Link key={p.id ?? p.name} href={p.id ? `/player/${p.id}` : "#"} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-0.5 pl-0.5 pr-2.5 text-xs !text-ink">
-                  <Portrait src={p.photo} name={p.name} size={22} /><span className="tabular text-muted">{p.number}</span>{p.name}
+                  <Portrait src={p.photo} name={p.name} size={22} /><span className="tabular text-muted">{p.number}</span>{p.name}<Grade player={p} />
                 </Link>
               ))}
             </div>
           </div>
         )}
+        {!compact && [...lineup.startXI, ...lineup.bench].some(p => p.performance && metricsFor(p.performance,true).length) &&
+          <details>
+            <summary className="cursor-pointer font-semibold">Statistiques individuelles du match</summary>
+            {[...lineup.startXI, ...lineup.bench].map(p => {
+              const entries = p.performance ? metricsFor(p.performance,true) : [];
+              return entries.length > 0 && <details key={p.apiId ?? p.name} className="border-b border-line py-2">
+                <summary className="cursor-pointer">{p.name} <Grade player={p}/></summary>
+                <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">{entries.map(([label,value]) =>
+                  <div key={label} className="flex justify-between gap-1 rounded bg-surface-2 p-2"><dt>{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
+              </details>;
+            })}
+          </details>}
         <div className="text-[11px] text-muted">Source : {lineup.provider} · <LocalTime iso={lineup.updatedAt} mode="datetime" /></div>
       </div>
     </div>
   );
+}
+
+function Grade({player}: {player: LineupPlayer}) {
+  const score = rating(player.performance);
+  return score ? <span title="Note du match sur 10" className="rounded bg-emerald-800 px-1 text-[11px] font-bold text-white">{score}</span> : null;
 }

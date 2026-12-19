@@ -16,7 +16,7 @@ export function uniquePlayer<T extends {apiId: number}>(squad: Map<string,T>, na
   return matches.length === 1 ? matches[0][1] : undefined;
 }
 
-export type ApiStats = {
+export type ApiStats = import("./performance").Performance & {
   league?: { id?: number; season?: number; name?: string };
   team?: { id?: number; name?: string };
   games?: { appearences?: number; appearances?: number; lineups?: number; minutes?: number };

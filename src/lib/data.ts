@@ -1,3 +1,4 @@
+import { profileId } from "./performance";
 import "server-only";
 import { cache } from "react";
 import * as fd from "@/lib/providers/football-data";
@@ -81,8 +82,14 @@ export const getMatchFull = cache(async (id: number) => {
     const fx = await af.findFixtureId(match.utcDate, match.home.name, match.away.name);
     if (fx) {
       const sides = { home: match.home, away: match.away };
-      const [lineups, events, inj, st] = await Promise.all([af.getLineups(fx, sides), af.getEvents(fx, sides), af.getFixtureInjuries(fx, sides), af.getStatistics(fx, match.home.name)]);
-      if (lineups.length) { match.lineups = lineups; enrichedBy.push("compositions"); }
+      const [lineups, events, inj, st] = await Promise.all([af.getLineups(fx, sides, isLive(match) ? 600 : isFinished(match) ? 86400 : 0), af.getEvents(fx, sides), af.getFixtureInjuries(fx, sides), af.getStatistics(fx, match.home.name)]);
+      if (lineups.length) { await Promise.all(lineups.map(async l => {
+        const existing = match.lineups.find(t => t.teamId === l.teamId);
+        const team = existing ? null : await fd.getTeam(l.teamId);
+        const squad = existing ? [...existing.startXI, ...existing.bench] : team?.ok ? team.data.squad : [];
+        for (const p of [...l.startXI, ...l.bench]) p.id = profileId(p.name, squad);
+      }));
+      match.lineups = [...lineups, ...match.lineups.filter(t => !lineups.some(l => t.teamId === l.teamId))]; enrichedBy.push("compositions"); }
       if (events.length) { match.events = events; enrichedBy.push("événements"); }
       injuries = inj; stats = st;
     }

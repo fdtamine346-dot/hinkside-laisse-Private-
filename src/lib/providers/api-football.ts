@@ -58,14 +58,18 @@ export async function findTeamId(name: string): Promise<number | null> {
 }
 
 /** Compositions (titulaires positionnés sur une grille + portraits). */
-export async function getLineups(fixtureId: number, map: { home: TeamRef; away: TeamRef }): Promise<Lineup[]> {
+export async function getLineups(fixtureId: number, map: { home: TeamRef; away: TeamRef }, ttl = 0): Promise<Lineup[]> {
   const r = await get<any[]>(`/fixtures/lineups?fixture=${fixtureId}`, 120);
-  if (!r.ok) return [];
+  if (!r.ok || !r.data.length) return [];
+  const results = ttl ? await get<any[]>(`/fixtures/players?fixture=${fixtureId}`, ttl) : null;
   const now = new Date().toISOString();
-  return r.data.map((l) => {
+  return r.data.filter(l => sameClub(l.team.name, map.home.name) || sameClub(l.team.name, map.away.name)).map((l) => {
     const side = sameClub(l.team.name, map.home.name) ? map.home : map.away;
+    const players = results?.ok ? results.data.find(t => t.team.id === l.team.id)?.players : [];
     const p = (x: any) => ({
-      id: x.player.id, name: x.player.name, number: x.player.number, position: x.player.pos,
+      apiId: x.player.id,
+      performance: x.player.id ? players?.find((a:any) => a.player.id === x.player.id)?.statistics?.[0] : undefined,
+      name: x.player.name, number: x.player.number, position: x.player.pos,
       grid: x.player.grid ?? undefined, photo: `${PHOTO_BASE}/${x.player.id}.png`,
     });
     return {
@@ -185,7 +189,7 @@ export async function playerDetails(p: Person, squad: Map<string,{apiId:number}>
   const available = injuries.ok && Array.isArray(injuries.data);
   const items = available ? reports(injuries.data, id, from) : [];
   return {
-    rows, reports: items, height: record?.player.height,
+    restricted: !stats.ok && stats.reason === "plan_restricted", rows, reports: items, height: record?.player.height,
     message: !available ? "Flux des absences indisponible pour cette saison." :
       items.length ? "" : "Aucune absence signalée dans les matchs couverts cette saison.",
   };

@@ -47,6 +47,8 @@ export type MatchEvent = {
 };
 
 export type LineupPlayer = {
+  apiId?: number;
+  performance?: import("./performance").Performance;
   id?: number;
   name: string;
   number?: number;
