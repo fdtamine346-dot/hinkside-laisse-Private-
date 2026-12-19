@@ -13,6 +13,7 @@ const ROWS: [string, boolean | string, boolean | string][] = [
   ["MySide (clubs, joueurs, thème)", true, "Avancé"],
   ["ThinkCompare", "Essentiel", "Toutes périodes"],
   ["ThinkAI", "15 questions / heure", "Usage étendu"],
+  ["Probabilités (résultat, buts, scores, joueurs)", "Tous les matchs", "Avis de pros, analyses et articles"],
   ["ThinkPredict", "Probabilités 1/N/2", "Facteurs détaillés et historique"],
   ["Briefing football quotidien (ThinkDaily)", false, true],
   ["Sans publicité", false, true],

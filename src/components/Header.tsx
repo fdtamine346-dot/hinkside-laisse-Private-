@@ -14,6 +14,7 @@ const NAV = [
   { href: "/competition/CL", label: "Compétitions" },
   { href: "/compare", label: "ThinkCompare" },
   { href: "/parier", label: "Parier" },
+  { href: "/probabilites", label: "Probabilités" },
   { href: "/ai", label: "ThinkAI" },
   { href: "/conseils", label: "Conseils" },
 ];

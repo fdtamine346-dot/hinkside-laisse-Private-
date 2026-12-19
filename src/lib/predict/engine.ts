@@ -184,3 +184,60 @@ export function involvement(teamLambda: number, playerCount: number, teamGoals: 
   const minutes = starter ? 0.92 : 0.3;
   return 1 - Math.exp(-teamLambda * share * minutes);
 }
+
+/** Part des buts marqués en première mi-temps (hypothèse du modèle, proche des moyennes des grands championnats). */
+export const FIRST_HALF_SHARE = 0.45;
+
+/**
+ * Tous les marchés d'un match, déduits de la matrice des scores (buts attendus lh et la).
+ * Rien d'inventé : chaque probabilité est une somme de cases de la matrice.
+ */
+export function markets(lh: number, la: number) {
+  const m = scoreMatrix(lh, la);
+  const sumIf = (f: (i: number, j: number) => boolean, mat = m) =>
+    mat.reduce((a, row, i) => a + row.reduce((b, p, j) => b + (f(i, j) ? p : 0), 0), 0);
+  const home = sumIf((i, j) => i > j), draw = sumIf((i, j) => i === j), away = sumIf((i, j) => i < j);
+  const lines = [0.5, 1.5, 2.5, 3.5, 4.5].map((line) => ({ line, over: sumIf((i, j) => i + j > line) }));
+  const totals = [0, 1, 2, 3, 4].map((n) => ({ goals: String(n), p: sumIf((i, j) => i + j === n) }));
+  totals.push({ goals: "5+", p: sumIf((i, j) => i + j >= 5) });
+  const scores: { home: number; away: number; p: number }[] = [];
+  m.forEach((row, i) => row.forEach((p, j) => scores.push({ home: i, away: j, p })));
+  scores.sort((a, b) => b.p - a.p);
+  const team = (side: "home" | "away") => {
+    const g = (i: number, j: number) => (side === "home" ? i : j), o = (i: number, j: number) => (side === "home" ? j : i);
+    return {
+      scores: sumIf((i, j) => g(i, j) > 0),
+      over15: sumIf((i, j) => g(i, j) > 1),
+      cleanSheet: sumIf((i, j) => o(i, j) === 0),
+      winToNil: sumIf((i, j) => g(i, j) > 0 && o(i, j) === 0),
+      byOne: sumIf((i, j) => g(i, j) - o(i, j) === 1),
+      byTwo: sumIf((i, j) => g(i, j) - o(i, j) === 2),
+      byThree: sumIf((i, j) => g(i, j) - o(i, j) >= 3),
+    };
+  };
+  const h1 = scoreMatrix(lh * FIRST_HALF_SHARE, la * FIRST_HALF_SHARE);
+  const nil = m[0][0];
+  return {
+    home, draw, away,
+    homeOrDraw: home + draw, homeOrAway: home + away, drawOrAway: draw + away,
+    dnbHome: home / (home + away), dnbAway: away / (home + away),
+    lines, totals,
+    btts: sumIf((i, j) => i > 0 && j > 0),
+    teams: { home: team("home"), away: team("away") },
+    firstHalf: {
+      goal: 1 - h1[0][0],
+      home: sumIf((i, j) => i > j, h1), draw: sumIf((i, j) => i === j, h1), away: sumIf((i, j) => i < j, h1),
+    },
+    // Équipe qui marque en premier : proportionnelle à son rythme de buts.
+    first: { home: (lh / (lh + la)) * (1 - nil), away: (la / (lh + la)) * (1 - nil), none: nil },
+    scores: scores.slice(0, 12),
+    expected: { home: lh, away: la },
+  };
+}
+
+/** Rythme de buts d'un joueur (λ) à partir de sa probabilité de marquer au moins une fois. */
+const rate = (p: number) => -Math.log(Math.max(1e-9, 1 - Math.min(p, 0.999)));
+/** Probabilité de marquer au moins deux fois (doublé). */
+export const brace = (p: number) => { const r = rate(p); return 1 - Math.exp(-r) * (1 + r); };
+/** Probabilité d'être le premier buteur du match. */
+export const firstScorer = (p: number, lh: number, la: number) => (rate(p) / (lh + la)) * (1 - Math.exp(-(lh + la)));

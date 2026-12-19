@@ -236,6 +236,8 @@ export type Forecast = {
   pHome: number; pDraw: number; pAway: number; lambdaHome: number; lambdaAway: number;
   topScore: { home: number; away: number; p: number };
   scorers: PlayerOdds[]; assisters: PlayerOdds[];
+  /** Listes complètes (tous les buteurs / passeurs de la saison encore disponibles), pour l'onglet Probabilités. */
+  allScorers: PlayerOdds[]; allAssisters: PlayerOdds[];
   method: string; lineups: "official" | "probable" | "none";
 };
 
@@ -279,7 +281,10 @@ export const getForecast = cache(async (match: Match, injuries: Injury[] = []): 
       const starter = starters.size ? starters.has(x.player.id) : true;
       return { id: x.player.id, name: x.player.name, teamId, starter, p: involvement(lambda, kind === "goals" ? x.goals : x.assists ?? 0, side.row?.goalsFor ?? x.goals, starter) };
     });
-  const top = (a: PlayerOdds[]) => a.sort((x, y) => y.p - x.p).slice(0, 6);
+  const sorted = (a: PlayerOdds[]) => a.sort((x, y) => y.p - x.p);
+  const top = (a: PlayerOdds[]) => sorted(a).slice(0, 6);
+  const allScorers = sorted([...players(H, base.lambdaHome, match.home.id, "goals"), ...players(A, base.lambdaAway, match.away.id, "goals")]);
+  const allAssisters = sorted([...players(H, base.lambdaHome, match.home.id, "assists"), ...players(A, base.lambdaAway, match.away.id, "assists")]);
   return {
     ok: true,
     data: {
@@ -287,6 +292,7 @@ export const getForecast = cache(async (match: Match, injuries: Injury[] = []): 
       topScore: base.topScores[0],
       scorers: top([...players(H, base.lambdaHome, match.home.id, "goals"), ...players(A, base.lambdaAway, match.away.id, "goals")]),
       assisters: top([...players(H, base.lambdaHome, match.home.id, "assists"), ...players(A, base.lambdaAway, match.away.id, "assists")]),
+      allScorers, allAssisters,
       method, lineups: lineups.official ? "official" : lineups.home || lineups.away ? "probable" : "none",
     },
   };

@@ -78,3 +78,22 @@ describe("fromLambdas / involvement", () => {
     expect(involvement(1.6, 0, 30, true)).toBe(0);
   });
 });
+
+import { markets, brace, firstScorer } from "./engine";
+describe("marchés complets", () => {
+  const k = markets(1.6, 1.1);
+  it("1N2, double chance et totaux cohérents", () => {
+    expect(k.home + k.draw + k.away).toBeCloseTo(1, 6);
+    expect(k.homeOrDraw).toBeCloseTo(k.home + k.draw, 9);
+    expect(k.totals.reduce((a, t) => a + t.p, 0)).toBeCloseTo(1, 6);
+    expect(k.lines[0].over).toBeGreaterThan(k.lines[2].over);
+    expect(k.teams.home.cleanSheet).toBeCloseTo(1 - k.teams.away.scores, 6);
+    expect(k.first.home + k.first.away + k.first.none).toBeCloseTo(1, 6);
+    expect(k.firstHalf.goal).toBeLessThan(k.lines[0].over);
+  });
+  it("joueurs : doublé et premier buteur plus rares que marquer", () => {
+    expect(brace(0.4)).toBeLessThan(0.4);
+    expect(firstScorer(0.4, 1.6, 1.1)).toBeLessThan(0.4);
+    expect(brace(0)).toBeCloseTo(0, 6);
+  });
+});
