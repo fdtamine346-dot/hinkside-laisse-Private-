@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { PlayerPress } from "@/components/PlayerPress";
+import { seasonTotals, seasonWindow } from "@/lib/player-season";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -46,18 +49,30 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const p = r.data;
   const team = p.currentTeam;
 
-  // Statistiques de la saison : classement des buteurs du championnat du club (donnée officielle de la source)
-  const teamInfo = team ? await fd.getTeam(team.id) : null;
-  const league = teamInfo?.ok ? teamInfo.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
-  const [scorers, pm, photos] = await Promise.all([
-    league ? fd.getScorers(league.code, 100) : Promise.resolve(null),
+  const [teamInfo, pm, photos] = await Promise.all([
+    team ? fd.getTeam(team.id) : null,
     fd.getPersonMatches(id, 10),
-    team && af.apiFootballEnabled() ? af.getSquadPhotos(team.name) : Promise.resolve(new Map()),
+    team && af.apiFootballEnabled() ? af.getSquadPhotos(team.name) : new Map<string,{photo:string;apiId:number}>(),
   ]);
-  const seasonLine = scorers?.ok ? scorers.data.find((s) => s.player.id === id) : undefined;
+  const league = teamInfo?.ok ? teamInfo.data.competitions.find(c => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
+  const window = seasonWindow(league?.code);
+  const [scorers, season, details] = await Promise.all([
+    league ? fd.getScorers(league.code, 100) : null,
+    fd.getPersonMatches(id, 100, { ...window, code: league?.code }),
+    af.playerDetails(p, photos, window.year, window.from, league?.code),
+  ]);
+  const ranking = scorers?.ok ? scorers.data.find(s => s.player.id === id) : undefined;
+  const stats = seasonTotals(season.ok ? season.data.aggregations : null, details.rows, ranking);
+  const seasonLine = league && stats.sources.length ? stats : undefined;
   const photo = af.matchPhoto(photos, p.name);
   const recent = pm.ok ? pm.data.matches.filter(isFinished) : [];
-  const agg = pm.ok ? (pm.data.aggregations as Record<string, number> | null) : null;
+  const scope = league ? compName(league.code) : "Toutes compétitions suivies";
+  const metrics = [
+    ["Matchs joués", stats.played, Goal], ["Titularisations", stats.starts, Shirt],
+    ["Minutes jouées", stats.minutes, Timer], ["Buts", stats.goals, Goal],
+    ["Passes décisives", stats.assists, Handshake], ["Cartons jaunes", stats.yellow, ShieldAlert],
+    ["Seconds jaunes", stats.second, ShieldAlert], ["Cartons rouges directs", stats.red, ShieldAlert],
+  ] as const;
 
   return (
     <div className="grid gap-6">
@@ -93,28 +108,38 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             <Line icon={<Cake size={15} />} label="Naissance" value={p.dateOfBirth ? <><LocalTime iso={p.dateOfBirth} mode="date" /> {new Date(p.dateOfBirth).getFullYear()} ({age(p.dateOfBirth)} ans)</> : undefined} />
             <Line icon={<Flag size={15} />} label="Nationalité" value={p.nationality} />
             <Line icon={<Shirt size={15} />} label="Poste" value={posFr(p.position)} />
-            <Line icon={<Ruler size={15} />} label="Taille / pied" value={undefined} />
+            <Line icon={<Ruler size={15} />} label="Taille" value={details.height} />
           </Block>
           <Block title="Club et contrat" icon={<Building2 size={16} className="text-accent" />} open>
             <Line icon={<Building2 size={15} />} label="Club actuel" value={team?.name} />
             <Line icon={<FileSignature size={15} />} label="Arrivée" value={team?.contractStart} />
             <Line icon={<FileSignature size={15} />} label="Fin de contrat" value={team?.contractUntil} />
           </Block>
-          {agg && (
-            <Block title="Saison (matchs suivis par la source)" icon={<Goal size={16} className="text-accent" />} open>
-              <Line icon={<Timer size={15} />} label="Minutes jouées" value={agg.minutesPlayed} />
-              <Line icon={<Goal size={15} />} label="Buts" value={agg.goals} />
-              <Line icon={<Handshake size={15} />} label="Passes décisives" value={agg.assists} />
-              <Line icon={<ShieldAlert size={15} />} label="Cartons jaunes / rouges" value={agg.yellowCards != null ? `${agg.yellowCards} / ${agg.redCards ?? 0}` : undefined} />
-              <Line icon={<Timer size={15} />} label="Titularisations" value={agg.startingXI} />
-            </Block>
-          )}
-          <Block title="Santé publique" icon={<HeartPulse size={16} className="text-accent" />}>
-            <p className="py-2 text-sm text-muted">ThinkSide n&apos;affiche que les blessures communiquées officiellement par les clubs ou les fournisseurs de données. Aucun diagnostic n&apos;est estimé ni inventé. Cette rubrique s&apos;alimente avec API-Football.</p>
+          <Block title={`Saison ${window.label}`} icon={<Goal size={16} className="text-accent" />} open>
+            <p className="text-xs font-semibold text-accent">{scope}</p>
+            {stats.sources.length ? <>
+              {metrics.map(([label,value,Icon]) => value !== undefined &&
+                <Line key={label} icon={<Icon size={15} />} label={label} value={value} />)}
+              <p className="mt-3 text-xs text-muted">{stats.sources.join(" · ")}</p>
+              {metrics.some(([,v]) => v === undefined) && <p className="mt-2 text-xs text-muted">
+                Données indisponibles pour cette saison · {metrics.filter(([,v]) => v === undefined).map(([l]) => l).join(", ")}
+              </p>}
+            </> : <p className="py-3 text-sm text-muted">{season.ok ? "Aucune statistique publiée pour cette période." : season.message}</p>}
+          </Block>
+          <Block title="Santé et disponibilité" icon={<HeartPulse size={16} className="text-accent" />} open>
+            <p className="text-xs text-accent">API-Football · Saison {window.label}</p>
+            {details.message && <p className="py-2 text-sm">{details.message}</p>}
+            <div className="max-h-64 divide-y divide-line overflow-auto">{details.reports.map(item =>
+              <div key={item.id} className="py-2 text-sm">
+                <div className="text-xs text-muted"><LocalTime iso={item.date} mode="date" /> {item.date.slice(0,4)} · {item.competition}</div>
+                <strong>{item.status}</strong>{item.reason && item.reason !== "Unknown" && <> · {item.reason}</>}
+              </div>)}</div>
+            <p className="mt-2 text-xs text-muted">Chaque signalement concerne un match précis. La disponibilité actuelle reste à confirmer par le club.</p>
+            <a className="mt-2 inline-block text-sm text-accent" href={"https://news.google.com/search?hl=fr&gl=FR&ceid=FR:fr&q="+encodeURIComponent('"'+p.name+'" '+(team?.shortName ?? "")+' (blessure OR retour OR absence) when:30d')} target="_blank" rel="noopener noreferrer">Rechercher les dernières annonces dans la presse ↗</a>
           </Block>
           <Block title="Sources" icon={<Info size={16} className="text-accent" />}>
             <div className="py-2"><UpdatedAt iso={p.source.fetchedAt} provider={p.source.provider} /></div>
-            <p className="pb-2 text-xs text-muted">Statut des informations : <b>confirmé</b> (données officielles de la source). Portrait : {photo ? "API-Football (associé par club et nom)." : "aucun portrait autorisé disponible pour ce joueur."}</p>
+            <p className="pb-2 text-xs text-muted">Portrait : {photo ? "API-Football (associé par club et nom)." : "aucun portrait autorisé disponible pour ce joueur."}</p>
           </Block>
         </div>
 
@@ -124,6 +149,13 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             {recent.length ? <div className="divide-y divide-line">{recent.slice(-8).reverse().map((m) => <MatchRow key={m.id} m={m} highlight={team?.id} />)}</div>
               : <p className="p-4 text-sm text-muted">{pm.ok ? "Aucun match récent enregistré." : pm.message}</p>}
           </div>
+          {team && process.env.ODDS_API_KEY && (
+            <Link prefetch={false} className="card p-4 text-sm" href={{pathname:"/parier",query:{club:team.name,joueur:p.name}}}>
+              <strong>Cotes buteur et passeur · 18+</strong>
+              <span className="mt-1 block text-xs text-muted">Matchs du jour de {team.shortName} · Selon les offres des bookmakers. Une cote ne confirme pas la participation.</span>
+            </Link>
+          )}
+          <Suspense fallback={null}><PlayerPress name={p.name} club={team?.shortName} website={teamInfo?.ok ? teamInfo.data.website : undefined} /></Suspense>
           <ProResources target={{ kind: "player", name: p.name, club: team?.name }} />
           <ThinkAIPanel context={`Fiche du joueur ${p.name} (id ${p.id}), club actuel : ${team?.name ?? "inconnu"} (id ${team?.id ?? "?"}).`}
             suggestions={[`Quel est le rôle de ${p.name.split(" ").slice(-1)[0]} dans son équipe ?`, `Comment évolue sa saison ?`, `Quelle concurrence a-t-il à son poste ?`]} />

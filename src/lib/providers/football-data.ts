@@ -283,8 +283,14 @@ export async function getPerson(id: number) {
   }));
 }
 
-export async function getPersonMatches(id: number, limit = 10) {
-  const r = await get<any>(`/persons/${id}/matches?limit=${limit}`, 3600);
+export async function getPersonMatches(id: number, limit = 10, season?: {from: string; until: string; code?: string}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (season) {
+    params.set("dateFrom", season.from);
+    params.set("dateTo", season.until);
+    if (season.code) params.set("competitions", season.code);
+  }
+  const r = await get<any>(`/persons/${id}/matches?${params}`, 3600);
   return map(r, (d) => ({
     matches: (d.matches ?? []).map(normalizeMatch) as Match[],
     aggregations: d.aggregations ?? null,

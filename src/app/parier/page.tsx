@@ -6,7 +6,10 @@ import { afficheScore, orderGames } from "./affiches";
 
 export const dynamic = "force-dynamic";
 
-export default async function BettingPage() {
+export default async function BettingPage({searchParams}: {searchParams: Promise<{club?:string; joueur?:string}>}) {
+  const {club, joueur} = await searchParams;
+  const initialClub = typeof club === "string" ? club.slice(0,100) : "";
+  const initialPlayer = typeof joueur === "string" ? joueur.slice(0,100) : "";
   const result = await getMatchesForDay(0); // même requête en cache que l'accueil et ThinkLive
   const games = result.ok
     ? orderGames(result.data
@@ -39,7 +42,7 @@ export default async function BettingPage() {
         </Link>
       )}
       {result.ok ? (
-        <Slip games={games} connected={Boolean(process.env.ODDS_API_KEY)} />
+        <Slip key={initialClub + "/" + initialPlayer} initialClub={initialClub} initialPlayer={initialPlayer} games={games} connected={Boolean(process.env.ODDS_API_KEY)} />
       ) : (
         <p>Calendrier indisponible pour le moment.</p>
       )}

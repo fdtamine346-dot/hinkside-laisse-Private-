@@ -168,9 +168,11 @@ function quotes(
     .sort((a, b) => b.price - a.price);
 }
 export function Slip({
+  initialClub = "", initialPlayer = "",
   games,
   connected,
 }: {
+  initialClub?: string; initialPlayer?: string;
   games: Game[];
   connected: boolean;
 }) {
@@ -178,8 +180,8 @@ export function Slip({
   const [extra, setExtra] = useState<Record<string, EventOdds>>({});
   const [now, setNow] = useState(0),
     [focus, setFocus] = useState(0),
-    [market, setMarket] = useState(0);
-  const [search, setSearch] = useState(""),
+    [market, setMarket] = useState(initialPlayer ? 1 : 0);
+  const [search, setSearch] = useState(initialClub),
     [adult, setAdult] = useState(false),
     [copy, setCopy] = useState("");
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -456,6 +458,10 @@ export function Slip({
               v,
               offers: prices(g, market, v),
             }));
+            if (playerMarket && initialPlayer) {
+              const priority = (v: string) => Number(v.split(" · ")[0] === initialPlayer);
+              rows.sort((a, b) => priority(b.v) - priority(a.v));
+            }
             const head =
               i === 0 && g.fame >= AFFICHE_MIN
                 ? "Les grandes affiches"

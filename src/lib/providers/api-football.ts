@@ -1,6 +1,7 @@
 import "server-only";
-import type { DataResult, Injury, Lineup, MatchEvent, TeamRef, Transfer } from "@/lib/types";
-import { sameClub, samePlayer } from "@/lib/text";
+import type { DataResult, Injury, Lineup, MatchEvent, Person, TeamRef, Transfer } from "@/lib/types";
+import { leagues, reports, uniquePlayer, type Absence, type ApiStats } from "../player-season";
+import { fold, sameClub, samePlayer } from "@/lib/text";
 
 /**
  * Adaptateur API-Football (api-sports.io), utilisé en ENRICHISSEMENT :
@@ -158,4 +159,34 @@ export async function getTeamInjuries(teamName: string, self: TeamRef, season: n
     latest.set(i.player.name, { player: i.player.name, playerId: i.player.id, photo: i.player.photo, team: self, type: i.player.type, reason: i.player.reason, date: i.fixture?.date, provider: PROVIDER });
   }
   return [...latest.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, 12);
+}
+
+type SeasonRecord = {
+  player: { id: number; name: string; birth?: {date?: string}; height?: string };
+  statistics?: ApiStats[];
+};
+
+export async function playerDetails(p: Person, squad: Map<string,{apiId:number}>, year: number, from: string, code?: string) {
+  const empty = (message: string) => ({ rows: [] as ApiStats[], reports: [] as ReturnType<typeof reports>, message, height: undefined });
+  if (!apiFootballEnabled()) return empty("Les signalements d’absence nécessitent la connexion à API-Football.");
+  const candidate = uniquePlayer(squad, p.name);
+  if (!candidate?.apiId) return empty("Aucune correspondance unique dans l’effectif du fournisseur.");
+  const id = candidate.apiId;
+  const [stats, injuries] = await Promise.all([
+    get<SeasonRecord[]>(`/players?id=${id}&season=${year}`, 3600),
+    get<Absence[]>(`/injuries?player=${id}&season=${year}`, 3600),
+  ]);
+  const record = stats.ok && Array.isArray(stats.data) ? stats.data.find(r => r.player?.id === id) : undefined;
+  const birth = record?.player.birth?.date;
+  if (birth && p.dateOfBirth && birth !== p.dateOfBirth) return empty("Identité non confirmée par le fournisseur.");
+  const exact = [...squad].some(([n,v]) => v.apiId === id && fold(n) === fold(p.name));
+  if (!exact && !(birth && p.dateOfBirth === birth)) return empty("Identité non confirmée par le fournisseur.");
+  const rows = (record?.statistics ?? []).filter(r => code && leagues[code] && r.league?.id === leagues[code] && r.league.season === year);
+  const available = injuries.ok && Array.isArray(injuries.data);
+  const items = available ? reports(injuries.data, id, from) : [];
+  return {
+    rows, reports: items, height: record?.player.height,
+    message: !available ? "Flux des absences indisponible pour cette saison." :
+      items.length ? "" : "Aucune absence signalée dans les matchs couverts cette saison.",
+  };
 }
