@@ -55,7 +55,7 @@ export function Login({
     if (started.current) return;
     started.current = true;
     syncZone();
-    if(cookie("ts-lang")) select(language(cookie("ts-lang")));
+    if(cookie("ts-country") || logged || (renew && cookie("ts-lang"))) select(language(cookie("ts-lang")));
     const params = new URLSearchParams(location.hash.slice(1));
     if (location.hash) history.replaceState(null, "", location.pathname);
     if (params.get("type") === "recovery" && params.get("access_token")) {
@@ -72,7 +72,7 @@ export function Login({
         if (result.ok) location.replace(destination());
         else setMode("login");
       });
-  }, [renew]);
+  }, [renew,logged]);
   function destination() {
     const next = new URLSearchParams(location.search).get("next") ?? "/";
     return returnPath(next);
@@ -81,18 +81,19 @@ export function Login({
     setMode(m);
     setMessage("");
   }
+  if (mode==="refresh" && lang) return <p className="py-20 text-center" role="status">Connexion…</p>;
   return (
     <div className={s.wrap}>
-      <div className="text-center">
+      <div className={lang?"text-center":"mx-auto mt-[6vh] max-w-xl rounded-[28px] bg-night px-5 py-10 text-center text-white shadow-xl sm:p-12"}>
         <div className="font-display text-3xl font-bold">Think<span className="text-accent">Side</span></div>
-        {!lang && <p translate="no" className="mt-4">Choisis ta langue · Choose your language · Elige tu idioma</p>}
+        {!lang && <p translate="no" className="mt-4">Choisis ton pays · Choose your country · Elige tu país</p>}
         <Languages lang={lang} choose={v=>{
           select(v);
-          if(mode==="refresh" || mode==="logout" && !lang) location.reload();
+          if(mode==="refresh") location.reload();
           else window.dispatchEvent(new Event("ts-language"));
         }}/>
       </div>
-      {lang && <>
+      {lang && mode!=="refresh" && <>
       <div className={s.panel}>
         <section>
           <div>
@@ -119,12 +120,11 @@ export function Login({
               token: token.current,
             });
             if (result.ok && mode === "login") {
-              document.cookie="ts-visits=; Path=/; Max-Age=0";
               location.replace(destination());
               return;
             }
             if (result.ok && mode === "logout") {
-              document.cookie="ts-visits=; Path=/; Max-Age=0"; location.replace("/connexion");
+              location.replace("/connexion");
               return;
             }
             if (result.ok && mode === "reset") {
@@ -143,7 +143,7 @@ export function Login({
                 ? "Tu es connecté à ThinkSide."
                 : "Retrouve tes matchs, tes joueurs et tes statistiques."}
           </p>
-          <fieldset disabled={!enabled || busy || mode === "refresh"}>
+          <fieldset disabled={!enabled || busy}>
             {mode === "logout" ? (
               <button type="button" onClick={()=>location.replace(destination())}>Aller sur ThinkSide</button>
             ) : (
@@ -184,7 +184,7 @@ export function Login({
                 {mode === "login" && (
                   <div className={s.row}>
                     <label>
-                      <input type="checkbox" name="remember" defaultChecked /> Se rappeler de moi
+                      <input type="checkbox" name="remember" /> Se souvenir de moi
                     </label>
                     <button type="button" onClick={() => change("forgot")}>
                       Mot de passe oublié ?
@@ -216,8 +216,7 @@ export function Login({
               </button>
             </div>
           ) : (
-            mode !== "logout" &&
-            mode !== "refresh" && (
+            mode !== "logout" && (
               <button
                 type="button"
                 disabled={busy}

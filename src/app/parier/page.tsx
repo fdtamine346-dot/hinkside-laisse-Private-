@@ -1,5 +1,4 @@
 import { enabled } from "@/lib/account";
-/* eslint-disable @next/next/no-html-link-for-pages -- reinitialise the private layout on account change */
 import { getMatchesForDay } from "@/lib/data";
 import { Slip } from "./Slip";
 import { afficheScore, orderGames } from "./affiches";

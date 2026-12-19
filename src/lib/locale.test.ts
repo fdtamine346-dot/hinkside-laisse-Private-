@@ -15,3 +15,15 @@ it("keeps returns on site",()=>{
  for(const v of ["//evil.org","/\\evil.org","/connexion","https://example.com"])expect(returnPath(v)).toBe("/");
  expect(returnPath("/live?day=2")).toBe("/live?day=2");
 });
+
+it("ties each country to its own clock even when travelling", async()=>{
+ const {countryZone}=await import("./locale");
+ const kickoff=new Date("2026-12-19T20:00:00Z");
+ for(const [lang,device,expected] of [
+   ["fr","Australia/Perth","21:00"],["es","Australia/Perth","21:00"],
+   ["es","Atlantic/Canary","20:00"],["en","Europe/Madrid","04:00"],
+   ["en","Australia/Sydney","07:00"],["en","Australia/Perth","04:00"]
+ ] as const){
+   expect(kickoff.toLocaleTimeString("en-GB",{timeZone:countryZone(lang,device),hour:"2-digit",minute:"2-digit"})).toBe(expected);
+ }
+});

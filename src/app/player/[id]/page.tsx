@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { language, zone } from "@/lib/locale";
 import { metricsFor, rating } from "@/lib/performance";
 import { Suspense } from "react";
 import { AvailabilityPress, PlayerPress } from "@/components/PlayerPress";
@@ -68,7 +70,8 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const photo = af.matchPhoto(photos, p.name);
   const recent = pm.ok ? pm.data.matches.filter(isFinished).sort((a,b) => Date.parse(b.utcDate) - Date.parse(a.utcDate)) : [];
   const form = pm.ok ? recentForm(pm.data.aggregations, pm.data.matches.map(m => m.status)) : [];
-  const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  const jar=await cookies();
+  const dateLabel = (iso: string) => new Date(iso).toLocaleDateString(language(jar.get("ts-lang")?.value), {day:"numeric",month:"short",year:"numeric",timeZone:iso.length===10?"UTC":zone(jar.get("ts-zone")?.value)});
   const scope = league ? compName(league.code) : "Toutes compétitions suivies";
   const metrics = [
     ["Matchs joués", stats.played, Goal], ["Titularisations", stats.starts, Shirt],

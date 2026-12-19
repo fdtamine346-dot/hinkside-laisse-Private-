@@ -1,12 +1,12 @@
 "use client";
-import { Languages,Privacy,syncZone,cookie } from "./Preferences";
+import { Languages,syncZone,cookie } from "./Preferences";
 import { language } from "@/lib/locale";
 import { useState } from "react";
 import { Settings, Clock, Ticket, Wind, Search, Download, Upload, Trash2, ShieldCheck } from "lucide-react";
 import { DEFAULT_PREFS, readPrefs, useMySide, writePrefs, type MySidePrefs } from "./myside-store";
 
 const ZONES: [string, string][] = [
-  ["auto", "Automatique (heure de mon appareil)"], ["Europe/Paris", "France · Paris"], ["Europe/London", "Royaume-Uni · Londres"],
+  ["auto", "Automatique (pays choisi)"], ["Europe/Paris", "France · Paris"], ["Europe/London", "Royaume-Uni · Londres"],
   ["Europe/Madrid", "Espagne · Madrid"], ["Africa/Casablanca", "Maroc · Casablanca"], ["Africa/Algiers", "Algérie · Alger"],
   ["Africa/Dakar", "Sénégal · Dakar"], ["America/Montreal", "Canada · Montréal"], ["America/New_York", "États-Unis · New York"],
   ["Atlantic/Canary","Canarias"],["Australia/Brisbane","Brisbane"],["Australia/Adelaide","Adelaide"],["Australia/Darwin","Darwin"],["Australia/Melbourne","Melbourne"],["Australia/Hobart","Hobart"],
@@ -14,7 +14,7 @@ const ZONES: [string, string][] = [
 ];
 
 /** Paramètres MySide : réglages importants du site, enregistrés sur cet appareil. */
-export function MySideSettings({owner}:{owner:boolean}) {
+export function MySideSettings() {
   const { prefs, update, ready } = useMySide();
   const [msg, setMsg] = useState<string | null>(null);
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(null), 3000); };
@@ -46,10 +46,8 @@ export function MySideSettings({owner}:{owner:boolean}) {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Languages lang={language(!ready ? undefined : cookie("ts-lang"))} />
-        {owner && <a className="rounded-full bg-brand px-5 py-2 font-bold text-night" href="/myside/dashboard">Dashboard →</a>}
         <a className="underline" href="/connexion">Mon compte · Déconnexion</a>
       </div>
-      <Privacy lang={language(!ready ? undefined : cookie("ts-lang"))} />
       <div className="grid gap-3 md:grid-cols-2">
         <div className={row}>
           <Clock size={16} className="text-muted" />

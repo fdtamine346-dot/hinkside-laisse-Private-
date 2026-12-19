@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { cookie } from "./Preferences";
+import { zone } from "@/lib/locale";
 import { readPrefs } from "./myside-store";
 
 /** Heure affichée dans le fuseau horaire de l'utilisateur (rendue côté navigateur). */
@@ -14,7 +16,7 @@ export function LocalTime({ iso, mode = "time" }: { iso: string; mode?: "time" |
       : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
     // Paramètres MySide : fuseau horaire et format 12 h / 24 h choisis par l'utilisateur.
     const p = readPrefs();
-    if (p.timeZone && p.timeZone !== "auto") opts.timeZone = p.timeZone;
+    opts.timeZone = iso.length===10 ? "UTC" : zone(cookie("ts-zone"));
     if (opts.hour) opts.hour12 = Boolean(p.hour12);
     try { setTxt(new Intl.DateTimeFormat(document.documentElement.lang, opts).format(d)); }
     catch { setTxt(new Intl.DateTimeFormat(document.documentElement.lang, { ...opts, timeZone: undefined }).format(d)); }

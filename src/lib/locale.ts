@@ -1,4 +1,10 @@
 export const languages = {fr:"Français",en:"English",es:"Español"};
+export const countries = {fr:"🇫🇷 France",en:"🇦🇺 Australia",es:"🇪🇸 España"};
+export function countryZone(lang:Lang,device:string) {
+  if(lang==="fr") return "Europe/Paris";
+  if(lang==="es") return device==="Atlantic/Canary" ? device : "Europe/Madrid";
+  return device.startsWith("Australia/") && zone(device)!=="UTC" ? device : "Australia/Perth";
+}
 export type Lang = keyof typeof languages;
 export function language(v?:string): Lang {
   return v === "en" || v === "es" ? v : "fr";

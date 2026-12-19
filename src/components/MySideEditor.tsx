@@ -11,7 +11,7 @@ const ACCENTS = ["#087C56", "#0B63CE", "#D7263D", "#7A3FD1", "#E07A00", "#0F172A
 const AVATARS = ["⚽", "🦁", "🦅", "🐓", "🐺", "🔥", "⭐", "🧠"];
 const COMPS: [string, string][] = [["CL", "Ligue des champions"], ["PL", "Premier League"], ["FL1", "Ligue 1"], ["PD", "LaLiga"], ["SA", "Serie A"], ["BL1", "Bundesliga"], ["PPL", "Liga Portugal"], ["DED", "Eredivisie"], ["BSA", "Brasileirão"]];
 
-export function MySideEditor({owner=false}:{owner?:boolean}={}) {
+export function MySideEditor() {
   const { prefs, update, ready } = useMySide();
   if (!ready) return <div className="h-96" />;
   const favClub = prefs.clubs[0];
@@ -103,7 +103,7 @@ export function MySideEditor({owner=false}:{owner?:boolean}={}) {
         </section>
       </div>
 
-      <MySideSettings owner={owner} />
+      <MySideSettings />
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
         <span>Ta personnalisation est enregistrée sur cet appareil.</span>
