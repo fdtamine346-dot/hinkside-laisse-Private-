@@ -210,7 +210,7 @@ export function searchItems(items: SearchItem[], q: string, kinds?: SearchItem["
 export const getMatchLineups = cache(async (match: Match, injuries: Injury[] = []) => {
   const official = new Map(match.lineups.filter((l) => l.status === "official").map((l) => [l.teamId, l]));
   const scorersR = LEAGUE_COMPETITIONS.has(match.competition.code) || match.competition.code === "CL"
-    ? await fd.getScorers(match.competition.code, 100) : null;
+    ? await fd.getAllScorers(match.competition.code) : null;
   const scorers: Scorer[] = scorersR?.ok ? scorersR.data : [];
   // Joueur mis en avant pour chaque équipe : meilleur buteur du club dans cette compétition, sinon un attaquant titulaire.
   const featured = (teamId: number, l: Lineup | null) => {
@@ -254,7 +254,7 @@ async function domestic(teamId: number) {
   if (!t.ok) return null;
   const league = t.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code));
   if (!league) return { team: t.data, league: null, row: null, scorers: [] as Scorer[] };
-  const [st, sc] = await Promise.all([fd.getStandings(league.code), fd.getScorers(league.code, 100)]);
+  const [st, sc] = await Promise.all([fd.getStandings(league.code), fd.getAllScorers(league.code)]);
   const row = st.ok ? st.data.total.find((r) => r.team.id === teamId) ?? null : null;
   return { team: t.data, league, row, scorers: sc.ok ? sc.data.filter((x) => x.team.id === teamId) : [] };
 }

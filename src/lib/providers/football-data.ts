@@ -232,6 +232,18 @@ export async function getScorers(code: string, limit = 20) {
   })) as Scorer[]);
 }
 
+/**
+ * Classement des buteurs le plus complet possible (une seule requête partagée en cache par compétition).
+ * `complete` = la source a renvoyé moins de joueurs que demandé, donc tous les buteurs de la saison y figurent.
+ */
+export const ALL_SCORERS = 400;
+export async function getAllScorers(code: string) {
+  const r = await getScorers(code, ALL_SCORERS);
+  if (r.ok) return { ...r, complete: r.data.length < ALL_SCORERS };
+  const small = await getScorers(code, 100);
+  return small.ok ? { ...small, complete: small.data.length < 100 } : { ...small, complete: false };
+}
+
 export async function getCompetitionMatches(code: string, params = "") {
   const r = await get<any>(`/competitions/${code}/matches${params}`, 300);
   return map(r, (d) => (d.matches ?? []).map(normalizeMatch) as Match[]);

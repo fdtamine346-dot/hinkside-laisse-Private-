@@ -60,12 +60,15 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const league = teamInfo?.ok ? teamInfo.data.competitions.find(c => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
   const window = seasonWindow(league?.code);
   const [scorers, season, details] = await Promise.all([
-    league ? fd.getScorers(league.code, 100) : null,
+    league ? fd.getAllScorers(league.code) : null,
     fd.getPersonMatches(id, 100, { ...window, code: league?.code }),
     af.playerDetails(p, photos, window.year, window.from, league?.code),
   ]);
   const ranking = scorers?.ok ? scorers.data.find(s => s.player.id === id) : undefined;
-  const stats = seasonTotals(season.ok ? season.data.aggregations : null, details.rows, ranking);
+  const totals = seasonTotals(season.ok ? season.data.aggregations : null, details.rows, ranking);
+  // Classement complet des buteurs : un joueur absent de la liste n'a marqué aucun but dans ce championnat.
+  const noGoal = totals.goals === undefined && !ranking && scorers?.ok && scorers.complete && scorers.data.length > 0;
+  const stats = noGoal ? { ...totals, goals: 0, sources: [...totals.sources, "football-data.org · classement complet des buteurs"] } : totals;
   const seasonLine = league && stats.sources.length ? stats : undefined;
   const photo = af.matchPhoto(photos, p.name);
   const recent = pm.ok ? pm.data.matches.filter(isFinished).sort((a,b) => Date.parse(b.utcDate) - Date.parse(a.utcDate)) : [];
@@ -128,7 +131,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                 <Line key={label} icon={<Icon size={15} />} label={label} value={value} />)}
               <p className="mt-3 text-xs text-muted">{stats.sources.join(" · ")}</p>
               {metrics.some(([,v]) => v === undefined) && <p className="mt-2 text-xs text-muted">
-                Données indisponibles pour cette saison · {metrics.filter(([,v]) => v === undefined).map(([l]) => l).join(", ")}
+                Non fournies pour la saison en cours par nos sources actuelles (offres gratuites de football-data.org et d&apos;API-Football) · {metrics.filter(([,v]) => v === undefined).map(([l]) => l).join(", ")}
               </p>}
             </> : <p className="py-3 text-sm text-muted">{season.ok ? "Aucune statistique publiée pour cette période." : season.message}</p>}
             {"restricted" in details && details.restricted && <p className="mt-2 text-xs text-muted">API-Football limite l’accès à cette saison. Seules les autres sources disponibles sont affichées.</p>}
@@ -152,8 +155,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             <Suspense fallback={null}><AvailabilityPress name={p.name} club={team?.shortName} /></Suspense>
             <a className="mt-2 inline-block text-sm text-accent" href={"https://news.google.com/search?hl=fr&gl=FR&ceid=FR:fr&q="+encodeURIComponent('"'+p.name+'" '+(team?.shortName ?? "")+' (blessure OR retour OR absence) when:30d')} target="_blank" rel="noopener noreferrer">Rechercher les dernières annonces dans la presse ↗</a>
           </Block>
-          <Block title="Sources" icon={<Info size={16} className="text-accent" />}>
+          <Block title="Sources" icon={<Info size={16} className="text-accent" />} open>
             <div className="py-2"><UpdatedAt iso={p.source.fetchedAt} provider={p.source.provider} /></div>
+            <Line icon={<Info size={15} />} label="Identité, club, contrat" value={p.source.provider} />
+            <Line icon={<Goal size={15} />} label={`Saison ${window.label}`} value={stats.sources.length ? stats.sources.join(" · ") : "Aucune source disponible"} />
+            <Line icon={<HeartPulse size={15} />} label="Santé et disponibilité" value={af.apiFootballEnabled() ? "API-Football · presse datée" : "Presse datée (API-Football non connecté)"} />
+            <Line icon={<Timer size={15} />} label="Forme récente" value="football-data.org" />
             <p className="pb-2 text-xs text-muted">Portrait : {photo ? "API-Football (associé par club et nom)." : "aucun portrait autorisé disponible pour ce joueur."}</p>
           </Block>
         </div>
