@@ -6,7 +6,7 @@ import { Settings, Clock, Ticket, Wind, Search, Download, Upload, Trash2, Shield
 import { DEFAULT_PREFS, readPrefs, useMySide, writePrefs, type MySidePrefs } from "./myside-store";
 
 const ZONES: [string, string][] = [
-  ["auto", "Automatique (pays choisi)"], ["Europe/Paris", "France · Paris"], ["Europe/London", "Royaume-Uni · Londres"],
+  ["auto", "Automatique (appareil)"], ["Europe/Paris", "France · Paris"], ["Europe/London", "Royaume-Uni · Londres"],
   ["Europe/Madrid", "Espagne · Madrid"], ["Africa/Casablanca", "Maroc · Casablanca"], ["Africa/Algiers", "Algérie · Alger"],
   ["Africa/Dakar", "Sénégal · Dakar"], ["America/Montreal", "Canada · Montréal"], ["America/New_York", "États-Unis · New York"],
   ["Atlantic/Canary","Canarias"],["Australia/Brisbane","Brisbane"],["Australia/Adelaide","Adelaide"],["Australia/Darwin","Darwin"],["Australia/Melbourne","Melbourne"],["Australia/Hobart","Hobart"],

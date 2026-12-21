@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { language } from "@/lib/locale";
+import { Access } from "@/components/Access";
+import { enabled,prefix } from "@/lib/account";
 import { Runtime } from "@/components/Runtime";
 import Link from "next/link";
 import "./globals.css";
@@ -32,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             MODE TEST — données fictives servies par un serveur local. Aucun score, effectif ou classement affiché n&apos;est réel.
           </div>
         )}
+        <Access signed={(await headers()).get("x-think-user")==="1"} enabled={enabled} renew={(await cookies()).has(prefix+"refresh")}>
         <Runtime lang={lang} entry={entry} />
         {!entry && <Header ai={status.ai} />}
         <main className="mx-auto max-w-7xl px-4 pb-20 pt-6 lg:px-6">{children}</main>
@@ -51,6 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </footer>
         <BottomNav ai={status.ai} /></>}
+        </Access>
       </body>
     </html>
   );

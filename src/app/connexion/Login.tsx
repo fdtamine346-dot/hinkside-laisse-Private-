@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { Languages, cookie, syncZone } from "@/components/Preferences";
 import { language, returnPath, type Lang } from "@/lib/locale";
 import { useState, useEffect, useRef } from "react";
@@ -37,11 +38,11 @@ async function send(data: Record<string, unknown>) {
 export function Login({
   enabled,
   logged,
-  renew,
+  renew, nextPath,
 }: {
   enabled: boolean;
   logged: boolean;
-  renew: boolean;
+  renew: boolean; nextPath?:string;
 }) {
   const [lang,select]=useState<Lang>();
   const [mode, setMode] = useState<Mode>(
@@ -55,9 +56,10 @@ export function Login({
     if (started.current) return;
     started.current = true;
     syncZone();
-    if(cookie("ts-country") || logged || (renew && cookie("ts-lang"))) select(language(cookie("ts-lang")));
-    const params = new URLSearchParams(location.hash.slice(1));
-    if (location.hash) history.replaceState(null, "", location.pathname);
+    select(language(cookie("ts-lang")||document.documentElement.lang));
+    if(nextPath && !renew)return;
+    const params = new URLSearchParams(nextPath?"":location.hash.slice(1));
+    if (!nextPath && location.hash) history.replaceState(null, "", location.pathname);
     if (params.get("type") === "recovery" && params.get("access_token")) {
       token.current = params.get("access_token")!;
       setMode("reset");
@@ -67,33 +69,24 @@ export function Login({
       setMessage("Ce lien a expiré. Demande un nouveau lien.");
     else if (params.get("type") === "signup")
       setMessage("Adresse confirmée. Connecte-toi.");
-    if (renew && cookie("ts-lang"))
+    if (renew)
       void send({ mode: "refresh" }).then((result) => {
         if (result.ok) location.replace(destination());
         else setMode("login");
       });
-  }, [renew,logged]);
+  }, [renew,logged,nextPath]);
   function destination() {
-    const next = new URLSearchParams(location.search).get("next") ?? "/";
+    const next = nextPath ?? new URLSearchParams(location.search).get("next") ?? "/";
     return returnPath(next);
   }
   function change(m: Mode) {
     setMode(m);
     setMessage("");
   }
-  if (mode==="refresh" && lang) return <p className="py-20 text-center" role="status">Connexion…</p>;
+  if (mode==="refresh") return <p className="py-20 text-center" role="status">Connexion…</p>;
   return (
     <div className={s.wrap}>
-      <div className={lang?"text-center":"mx-auto mt-[6vh] max-w-xl rounded-[28px] bg-night px-5 py-10 text-center text-white shadow-xl sm:p-12"}>
-        <div className="font-display text-3xl font-bold">Think<span className="text-accent">Side</span></div>
-        {!lang && <p translate="no" className="mt-4">Choisis ton pays · Choose your country · Elige tu país</p>}
-        <Languages lang={lang} choose={v=>{
-          select(v);
-          if(mode==="refresh") location.reload();
-          else window.dispatchEvent(new Event("ts-language"));
-        }}/>
-      </div>
-      {lang && mode!=="refresh" && <>
+      {!nextPath && <Link className="block text-center font-display text-2xl font-bold" href="/">ThinkSide</Link>}
       <div className={s.panel}>
         <section>
           <div>
@@ -228,6 +221,7 @@ export function Login({
           )}
         </form>
       </div>
+      <Languages lang={lang} choose={v=>{select(v);window.dispatchEvent(new Event("ts-language"));}}/>
       <footer>
         Photos de Bryan Berlin · Wikimedia Commons ·{" "}
         <a href="https://commons.wikimedia.org/wiki/File:Jude_Bellingham_England_v_Ghana_23_June_2026-061_(cropped).jpg">
@@ -241,7 +235,7 @@ export function Login({
         <a href="https://creativecommons.org/licenses/by-sa/4.0/">
           CC BY-SA 4.0
         </a>
-      </footer></>}
+      </footer>
     </div>
   );
 }

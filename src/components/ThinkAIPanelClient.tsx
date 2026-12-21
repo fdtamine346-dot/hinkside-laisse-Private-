@@ -1,4 +1,5 @@
 "use client";
+import { requestLogin } from "./Access";
 import { useRef, useState } from "react";
 import { ArrowUp, BrainCircuit, Loader2 } from "lucide-react";
 
@@ -19,9 +20,10 @@ export function ThinkAIPanelClient({ context, suggestions, title = "Demander à 
     try {
       const r = await fetch("/api/thinkai", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ context, messages: next.filter((m) => !m.error).map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ context, messages: next.filter((m) => !m.error).slice(-19).map(({ role, content }) => ({ role, content })) }),
       });
       const j = await r.json();
+      if(j.login)requestLogin();
       setMsgs([...next, j.ok ? { role: "assistant", content: j.answer, sources: j.sources } : { role: "assistant", content: j.message, error: true }]);
     } catch {
       setMsgs([...next, { role: "assistant", content: "Connexion impossible avec ThinkAI.", error: true }]);

@@ -1,4 +1,9 @@
 {
+  "3 questions / jour · 15 avec compte": ["3 questions a day · 15 with an account","3 preguntas al día · 15 con cuenta"],
+  "Connecte-toi pour poser 15 questions par jour.": ["Sign in for 15 questions a day.","Inicia sesión para hacer 15 preguntas al día."],
+  "Limite de 15 questions sur 24 h atteinte.": ["15-question daily limit reached.","Límite de 15 preguntas diarias alcanzado."],
+  "Fermer": ["Close","Cerrar"],
+  "Langue": ["Language","Idioma"],
   "Bienvenue sur ThinkSide": ["Welcome to ThinkSide", "Te damos la bienvenida a ThinkSide"],
   "Retrouve tes matchs, tes joueurs et tes statistiques.": ["Your matches, players and stats in one place.", "Tus partidos, jugadores y estadísticas en un solo lugar."],
   "Connexion": ["Sign in", "Iniciar sesión"],
@@ -372,7 +377,7 @@
   "Aucun match ce jour-là dans les compétitions couvertes.": ["No fixtures on this date.", "Sin partidos para esta fecha."],
   "Joueur, club, compétition…": ["Player, club, competition…", "Jugador, club, competición…"],
   "Ligue des champions": ["Champions League", "Liga de Campeones"],
-  "Automatique (pays choisi)": ["Automatic (selected country)", "Automático (país elegido)"],
+  "Automatique (appareil)": ["Automatic (device time)", "Automático (dispositivo)"],
   "France · Paris": ["France · Paris", "Francia · París"],
   "Espagne · Madrid": ["Spain · Madrid", "España · Madrid"],
   "Australie · Perth": ["Australia · Perth", "Australia · Perth"],

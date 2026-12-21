@@ -1,4 +1,5 @@
 "use client";
+import { useSignedIn,requestLogin } from "./Access";
 import { useEffect, useState, useCallback } from "react";
 
 // Préférences MySide. Stockées dans le navigateur (localStorage) dans cette version ;
@@ -47,20 +48,22 @@ export function writePrefs(p: MySidePrefs) {
 }
 
 export function useMySide() {
+  const signed=useSignedIn();
   const [prefs, setPrefs] = useState<MySidePrefs>(DEFAULT_PREFS);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const sync = () => setPrefs(readPrefs());
+    const sync = () => setPrefs(signed ? readPrefs() : DEFAULT_PREFS);
     sync(); setReady(true);
     window.addEventListener(EVT, sync);
     window.addEventListener("storage", sync);
     return () => { window.removeEventListener(EVT, sync); window.removeEventListener("storage", sync); };
-  }, []);
+  }, [signed]);
   const update = useCallback((patch: Partial<MySidePrefs> | ((p: MySidePrefs) => Partial<MySidePrefs>)) => {
+    if(!signed){requestLogin();return;}
     const cur = readPrefs();
     const next = { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) };
     writePrefs(next);
-  }, []);
+  }, [signed]);
   return { prefs, update, ready };
 }
 

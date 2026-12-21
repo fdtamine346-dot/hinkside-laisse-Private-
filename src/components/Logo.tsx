@@ -14,7 +14,7 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <LogoMark />
-      <span className="font-display text-[1.28rem] font-bold tracking-tight">
+      <span className="hidden min-[380px]:inline font-display text-[1.15rem] font-bold tracking-tight">
         Think<span className="text-brand-deep">Side</span>
       </span>
     </span>
