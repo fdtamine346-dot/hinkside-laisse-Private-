@@ -12,7 +12,7 @@ export async function middleware(req: NextRequest) {
   if(!pref) req.cookies.set("ts-lang",lang==="es"||lang==="en"?lang:"fr");
   headers.set("cookie",req.cookies.toString());
   headers.set("x-think-user","0");
-  if (!entry) {
+  if (!entry && path!=="/api/search") {
     const token = req.cookies.get(prefix+"access")?.value;
     const user = token ? await auth("user",undefined,token) : null;
     const valid = user?.id && user.email_confirmed_at && !user.is_anonymous;

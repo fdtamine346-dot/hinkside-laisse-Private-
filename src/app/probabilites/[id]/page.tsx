@@ -1,3 +1,5 @@
+import {RecordPick} from "@/components/History";
+import {preview} from "@/lib/history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -145,6 +147,7 @@ export default async function MatchProbabilities({ params }: { params: Promise<{
   return (
     <div className="grid gap-6">
       {back}
+      <RecordPick pick={preview(m,f.data)}/>
       {/* En-tête : les deux équipes et le 1N2 */}
       <section className="relative overflow-hidden rounded-[28px] bg-night p-6 text-white sm:p-8">
         <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-brand/20 blur-3xl" />

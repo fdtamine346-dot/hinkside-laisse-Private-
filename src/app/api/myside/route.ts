@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   const out = await Promise.all(ids.map(async (id) => {
     const [t, m] = await Promise.all([fd.getTeam(id), fd.getTeamMatches(id)]);
     if (!t.ok) return { id, error: t.message };
-    const ms = m.ok ? m.data : [];
+    const ms = m.ok ? [...m.data].sort((a,b)=>a.utcDate.localeCompare(b.utcDate)) : [];
     return {
       id,
       team: { id: t.data.id, name: t.data.name, shortName: t.data.shortName, crest: t.data.crest, venue: t.data.venue, coach: t.data.coach?.name },

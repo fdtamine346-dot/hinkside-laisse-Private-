@@ -1,3 +1,4 @@
+import {History,LiveBadges} from "@/components/History";
 import { cookies } from "next/headers";
 import { language, zone, localDay } from "@/lib/locale";
 import Link from "next/link";
@@ -47,6 +48,7 @@ export default async function Live({ searchParams }: { searchParams: Promise<{ d
         <div className="text-[11px] font-bold uppercase tracking-[.14em] text-accent">ThinkLive</div>
         <h1 className="font-display text-3xl font-bold">Centre de matchs</h1>
       </div>
+      <History pool={pool.filter(m=>m.status==="FINISHED")}>
 
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {Array.from({ length: 15 }, (_, i) => i + Math.max(-14, day - 3)).filter((o) => o <= 14).map((o) => {
@@ -81,11 +83,12 @@ export default async function Live({ searchParams }: { searchParams: Promise<{ d
               <span className="font-semibold">{compName(code, ms[0].competition.name)}</span>
               <span className="text-xs text-muted">{COMPETITION_META[code]?.country}</span>
             </Link>
-            <div className="divide-y divide-line">{ms.map((m) => <MatchRow key={m.id} m={m} />)}</div>
+            <div className="divide-y divide-line">{ms.map((m) => <div key={m.id}><MatchRow m={m} />{m.status==="FINISHED"&&<LiveBadges id={m.id}/>}</div>)}</div>
           </div>
         ))}
       </div>
       <p className="text-[11px] text-muted">{tz} · football-data.org</p>
+      </History>
     </div>
   );
 }

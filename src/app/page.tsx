@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
+import { cookies,headers } from "next/headers";
 import { zone,localDay } from "@/lib/locale";
 import { PlayerBackdrop } from "@/components/PlayerBackdrop";
 import Link from "next/link";
 import { Trophy, Radio, CalendarDays } from "lucide-react";
 import * as fd from "@/lib/providers/football-data";
-import { COMPETITION_META, dataStatus, getMatchesForDay, getPrediction, isFinished, isLive, sortByCompetition, compName } from "@/lib/data";
+import { COMPETITION_META, LEAGUE_COMPETITIONS, dataStatus, getMatchesForDay, getPrediction, isFinished, isLive, sortByCompetition, compName } from "@/lib/data";
 import { MatchCard, MatchRow, Notice, SectionHead, StandingsTable, StatusBadge } from "@/components/football";
 import { Crest, Portrait } from "@/components/media";
 import { LocalTime } from "@/components/LocalTime";
@@ -26,30 +26,78 @@ function pickFeatured(ms: Match[]) {
   return soon[0] ?? upcoming[0] ?? sortByCompetition(ms.filter(isFinished)).at(-1);
 }
 
-export default async function Home() {
+export default async function Home({searchParams}:{searchParams:Promise<{league?:string}>}) {
   const status = dataStatus();
   if (!status.footballData) return <SetupNotice />;
 
-  const [mr, plTable, flTable, plScorers, flScorers] = await Promise.all([
-    getMatchesForDay(0), fd.getStandings("PL"), fd.getStandings("FL1"), fd.getScorers("PL", 6), fd.getScorers("FL1", 6),
-  ]);
+  const jar=await cookies();
+  const id=(await headers()).get("x-think-user")==="1"?Number(jar.get("ts-club")?.value):0;
+  const fav=Number.isSafeInteger(id)&&id>0?id:0;
+  const matchesJob=getMatchesForDay(0);
+  const team=fav?await fd.getTeam(fav):null;
+  const recent=team?.ok?team.data.competitions.find(c=>LEAGUE_COMPETITIONS.has(c.code))?.code:undefined;
+  const calendar=fav&&!recent?await matchesJob:null;
+  const primary=recent??(calendar?.ok?calendar.data.find(m=>[m.home.id,m.away.id].includes(fav)&&LEAGUE_COMPETITIONS.has(m.competition.code))?.competition.code:undefined);
+  const chosen=(await searchParams).league;
+  const league=chosen&&LEAGUE_COMPETITIONS.has(chosen)?chosen:primary||"PL";
+  const codes=[...new Set([primary||"PL","FL1","PL","PD","SA","BL1","PPL","DED","BSA","ELC"])];
+  const [mr,table,scorers]=await Promise.all([matchesJob,fd.getStandings(league),fd.getAllScorers(league)]);
   const matches = mr.ok ? mr.data : [];
   const tz=zone((await cookies()).get("ts-zone")?.value);
   const today = localDay(new Date(),tz);
   const todays = sortByCompetition(matches.filter((m) => localDay(new Date(m.utcDate),tz) === today));
   const live = matches.filter(isLive);
   const results = matches.filter(isFinished).sort((a, b) => b.utcDate.localeCompare(a.utcDate)).slice(0, 8);
-  const featured = pickFeatured(matches);
+  const favoriteGames=matches.filter(m=>[m.home.id,m.away.id].includes(fav));
+  const featured = pickFeatured(favoriteGames.filter(m=>!isFinished(m))) ?? pickFeatured(matches);
   const prediction = featured && !isFinished(featured) ? await getPrediction(featured) : null;
   const bigUpcoming = sortByCompetition(matches.filter((m) => !isFinished(m) && !isLive(m) && m.id !== featured?.id))
     .filter((m) => ["CL", "PL", "PD", "SA", "BL1", "FL1"].includes(m.competition.code)).slice(0, 8);
-  const popularClubs = [...(plTable.ok ? plTable.data.total.slice(0, 6) : []), ...(flTable.ok ? flTable.data.total.slice(0, 4) : [])];
+  const popularClubs=table.ok?table.data.total.slice(0,6):[];
+  const leaguePanel=(
+      <section id="championnats" className="grid min-w-0 gap-4">
+        <div className="flex flex-wrap gap-2">{codes.map(c=><Link key={c} className={`chip ${c===league?"!bg-brand !text-night":""}`} href={`/?league=${c}#championnats`}>{compName(c)}</Link>)}</div>
+        <div className="grid items-start gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="card overflow-hidden">
+          <div className="px-4 pt-4"><SectionHead title={compName(league)} href={"/competition/"+league} cta="Classement" /></div>
+          {table.ok&&table.data.total.length?<StandingsTable rows={table.data.total} highlight={[fav]} />:<p className="p-4 text-sm">{table.ok?"Classement indisponible":table.message}</p>}
+        </div>
+        <div className="card p-4">
+          <SectionHead title="Meilleurs buteurs" kicker={compName(league)} href={"/competition/"+league} cta="Tout voir" />
+          <div className="grid gap-5">
+            {[{r:scorers,code:league}].map(({ r, code }) => (
+              <div key={code}>
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"><Trophy size={12} />{compName(code)}</div>
+                {r.ok ? r.data.slice(0, 12).map((s, i) => (
+                  <Link key={s.player.id} href={`/player/${s.player.id}`} className="flex items-center gap-3 rounded-xl px-1 py-1.5 hover:bg-surface-2">
+                    <span className="w-4 text-sm font-bold text-muted tabular">{i + 1}</span>
+                    <Portrait name={s.player.name} size={34} />
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{s.player.name}</span><span className="flex items-center gap-1 text-xs text-muted"><Crest src={s.team.crest} name={s.team.name} size={13} />{s.team.shortName}</span></span>
+                    <span className="text-right tabular"><span className="font-display text-lg font-bold">{s.goals}</span>{s.assists != null && <span className="block text-[11px] text-muted">{s.assists} p.d.</span>}</span>
+                  </Link>
+                )) : <div className="text-sm text-muted">{r.message}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+        </div>
+      </section>
+
+  );
+  const major=Object.entries({524:"PSG",516:"Marseille",57:"Arsenal",64:"Liverpool",65:"Man City",66:"Man United",61:"Chelsea",86:"Real Madrid",81:"Barcelone",78:"Atlético",5:"Bayern",4:"Dortmund",108:"Inter",109:"Juventus",113:"Milan"}).sort(([a],[b])=>Number(b=== "524")-Number(a==="524"));
+  const known=new Map(matches.flatMap(m=>[m.home,m.away]).map(t=>[t.id,t]));
 
   return (
     <div className="grid gap-10">
       <PlayerBackdrop />
+      {fav?<MySideHome />:<section className="grid gap-3">
+        <div className="flex flex-wrap gap-2">{["CL",...codes.slice(0,5)].map(c=><Link key={c} className="chip" href={"/competition/"+c}><Crest size={20} name={compName(c)} src={`https://crests.football-data.org/${c}.png`}/>{compName(c)}</Link>)}</div>
+        <div className="flex gap-3 overflow-x-auto pb-2">{major.map(([id,name])=>known.get(+id)??{id:+id,name,shortName:name,crest:"https://crests.football-data.org/"+id+".png"}).map(t=><Link key={t.id} href={"/club/"+t.id} className="grid shrink-0 justify-items-center gap-1 text-xs font-semibold"><Crest src={t.crest} name={t.name} size={36}/>{t.shortName}</Link>)}</div>
+      </section>}
+      <Link href="/plus" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-night px-5 py-3 text-sm text-white"><strong className="text-brand">ThinkSide Plus · 9,99 € / mois</strong><span>Découvrir le programme des abonnés →</span></Link>
       {!mr.ok && <Notice title="Données de match momentanément indisponibles" tone="warn">{mr.message}</Notice>}
 
+      {!!fav&&leaguePanel}
       {/* ---------- Bandeau principal ---------- */}
       <section className="relative mx-auto grid w-full gap-4 md:w-[90%] md:grid-cols-[1.6fr_1fr]">
         {featured ? (
@@ -103,7 +151,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <MySideHome />
+      {!fav&&<>{leaguePanel}<MySideHome /></>}
 
       {bigUpcoming.length > 0 && (
         <section>
@@ -112,43 +160,18 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="grid gap-6 lg:grid-cols-3">
         <div className="card overflow-hidden">
           <div className="px-4 pt-4"><SectionHead title="Derniers résultats" href="/live?day=-1" /></div>
           <div className="divide-y divide-line">{results.map((m) => <MatchRow key={m.id} m={m} />)}</div>
           {!results.length && <div className="p-4 text-sm text-muted">Aucun résultat récent.</div>}
         </div>
-        <div className="card overflow-hidden">
-          <div className="px-4 pt-4"><SectionHead title="Premier League" href="/competition/PL" cta="Classement" /></div>
-          {plTable.ok && plTable.data.total.length ? <StandingsTable rows={plTable.data.total.slice(0, 8)} compact /> : <div className="p-4 text-sm text-muted">{plTable.ok ? "Classement en cours de mise à jour, réessayez dans un instant." : plTable.message}</div>}
-        </div>
-        <div className="card p-4">
-          <SectionHead title="Meilleurs buteurs" kicker="Premier League · Ligue 1" />
-          <div className="grid gap-5">
-            {[{ r: plScorers, code: "PL" }, { r: flScorers, code: "FL1" }].map(({ r, code }) => (
-              <div key={code}>
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"><Trophy size={12} />{compName(code)}</div>
-                {r.ok ? r.data.slice(0, 4).map((s, i) => (
-                  <Link key={s.player.id} href={`/player/${s.player.id}`} className="flex items-center gap-3 rounded-xl px-1 py-1.5 hover:bg-surface-2">
-                    <span className="w-4 text-sm font-bold text-muted tabular">{i + 1}</span>
-                    <Portrait name={s.player.name} size={34} />
-                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{s.player.name}</span><span className="flex items-center gap-1 text-xs text-muted"><Crest src={s.team.crest} name={s.team.name} size={13} />{s.team.shortName}</span></span>
-                    <span className="text-right tabular"><span className="font-display text-lg font-bold">{s.goals}</span>{s.assists != null && <span className="block text-[11px] text-muted">{s.assists} p.d.</span>}</span>
-                  </Link>
-                )) : <div className="text-sm text-muted">{r.message}</div>}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       <section className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         {prediction?.ok && featured ? <PredictionCard p={prediction.data} home={featured.home} away={featured.away} compact /> : null}
         <ThinkAIPanel
           context={featured ? `Accueil. Match à la une : ${featured.home.name} – ${featured.away.name} (id ${featured.id}), ${featured.competition.name}.` : "Accueil"}
           suggestions={[
             featured ? `Quelles sont les clés de ${featured.home.shortName} – ${featured.away.shortName} ?` : "Quels sont les matchs importants cette semaine ?",
-            "Quelle équipe de Premier League est la plus en forme ?",
+            `Quelle équipe de ${compName(league)} est la plus en forme ?`,
             "Pourquoi les probabilités d'un match changent-elles ?",
           ]}
         />

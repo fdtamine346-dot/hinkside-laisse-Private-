@@ -154,33 +154,45 @@ export type SearchItem = {
   teamId?: number;
   position?: string;
   nationality?: string;
+  league?:string;
   key: string; // nom normalisé
 };
 
 let indexCache: { at: number; items: SearchItem[]; partial: boolean } | null = null;
 
-export async function getSearchIndex() {
+let building:ReturnType<typeof buildIndex>|undefined;
+export function getSearchIndex(){
+  return building??=buildIndex().finally(()=>{building=undefined});
+}
+async function buildIndex() {
   if (indexCache && Date.now() - indexCache.at < 12 * 3600_000) return indexCache;
   const items: SearchItem[] = Object.entries(COMPETITION_META).map(([code, m]) => ({
     kind: "competition", id: code, name: m.name, sub: m.country, key: fold(`${m.name} ${code}`),
   }));
   let partial = false;
-  // Séquentiel : respecte la limite de 10 requêtes/minute de l'offre gratuite.
-  for (const code of fd.DOMESTIC_FOR_INDEX) {
+  const queue=[...fd.DOMESTIC_FOR_INDEX];
+  async function worker(){
+  while(queue.length){
+    const code=queue.shift()!;
     const r = await fd.getCompetitionTeams(code);
     if (!r.ok) { partial = true; continue; }
     for (const t of r.data.teams) {
       items.push({ kind: "team", id: t.id, name: t.name, sub: compName(code, r.data.competition.name), crest: t.crest, key: fold(`${t.name} ${t.shortName} ${t.tla ?? ""}`) });
       for (const p of t.squad) {
-        items.push({ kind: "player", id: p.id, name: p.name, sub: t.shortName, crest: t.crest, teamId: t.id, position: p.position, nationality: p.nationality, key: fold(p.name) });
+        items.push({ kind: "player", league:code, id: p.id, name: p.name, sub: t.shortName, crest: t.crest, teamId: t.id, position: p.position, nationality: p.nationality, key: fold(p.name) });
       }
     }
   }
-  // Un index incomplet n'est gardé que 10 minutes, pour réessayer rapidement.
-  indexCache = { at: partial ? Date.now() - 12 * 3600_000 + 600_000 : Date.now(), items, partial };
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  // Un index incomplet n'est gardé que 60 secondes, pour réessayer rapidement.
+  indexCache = { at: partial ? Date.now() - 12 * 3600_000 + 60_000 : Date.now(), items, partial };
   return indexCache;
 }
 
+export function indexedLeague(id:number,team?:number){
+ return indexCache?.items.find(i=>i.kind==="player"&&i.id===id&&(!team||team===i.teamId))?.league;
+}
 export function searchItems(items: SearchItem[], q: string, kinds?: SearchItem["kind"][], limit = 12) {
   const query = fold(q).replace(/[^a-z0-9 ]/g, " ").trim();
   if (query.length < 2) return [];

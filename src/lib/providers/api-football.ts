@@ -24,6 +24,7 @@ async function get<T = any>(path: string, revalidate: number): Promise<DataResul
   if (!apiFootballEnabled()) return { ok: false, reason: "not_configured", message: "API-Football non configuré (API_FOOTBALL_KEY)." };
   try {
     const res = await fetch(`${BASE}${path}`, {
+      signal: AbortSignal.timeout(4000),
       headers: KEY ? { "x-apisports-key": KEY } : {},
       next: { revalidate, tags: ["api-football"] },
     });

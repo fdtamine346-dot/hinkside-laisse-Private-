@@ -48,7 +48,7 @@ export function samePlayer(a: string, b: string) {
   return x[0][0] === y[0][0];
 }
 
-export function initials(name: string) {
+export function initials(name: string = "") {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 }
 

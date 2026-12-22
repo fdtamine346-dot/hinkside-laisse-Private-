@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense,cache } from "react";
 import * as fd from "@/lib/providers/football-data";
-import { LEAGUE_COMPETITIONS, compName, dataStatus } from "@/lib/data";
+import { LEAGUE_COMPETITIONS,indexedLeague, compName, dataStatus } from "@/lib/data";
 import { Crest, Portrait } from "@/components/media";
 import { ComparePicker } from "@/components/ComparePicker";
 import { Notice } from "@/components/football";
@@ -12,26 +12,52 @@ import { age, posFr } from "@/lib/text";
 
 export const metadata: Metadata = { title: "ThinkCompare" };
 
-async function load(id?: string) {
-  const n = Number(id);
-  if (!Number.isInteger(n) || n <= 0) return null;
-  const p = await fd.getPerson(n);
-  if (!p.ok) return { error: p.message };
-  const team = p.data.currentTeam ? await fd.getTeam(p.data.currentTeam.id) : null;
-  const league = team?.ok ? team.data.competitions.find((c) => LEAGUE_COMPETITIONS.has(c.code)) : undefined;
-  const [sc, pm, st] = await Promise.all([
-    league ? fd.getScorers(league.code, 200) : null,
-    fd.getPersonMatches(n, 30),
-    league ? fd.getStandings(league.code) : null,
+import * as af from "@/lib/providers/api-football";
+import {seasonTotals,seasonWindow} from "@/lib/player-season";
+import type {Person,DataResult} from "@/lib/types";
+const person=cache(async (n:number,hint?:string):Promise<DataResult<Person>>=>{
+  if(hint&&LEAGUE_COMPETITIONS.has(hint)){
+    const teams=await fd.getCompetitionTeams(hint);
+    if(teams.ok)for(const t of teams.data.teams){
+      const player=t.squad.find(x=>x.id===n);
+      if(player)return {ok:true,data:{...player,currentTeam:t,source:t.source}};
+    }
+  }
+  return fd.getPerson(n);
+});
+const load=cache(async (id?:string,hint?:string)=>{
+  const n=Number(id);
+  if(!Number.isSafeInteger(n)||n<=0)return null;
+  const p=await person(n,hint);
+  if(!p.ok)return {error:p.message};
+  const t=p.data.currentTeam;
+  const photos=t&&af.apiFootballEnabled()?af.getSquadPhotos(t.name):Promise.resolve(new Map<string,{apiId:number}>());
+  const roster=t&&"squad" in t&&hint&&LEAGUE_COMPETITIONS.has(hint)?hint:undefined;
+  const team=t&&!roster?await fd.getTeam(t.id):null;
+  let code=roster??(team?.ok?team.data.competitions.find(c=>LEAGUE_COMPETITIONS.has(c.code))?.code:undefined)??indexedLeague(n,t?.id);
+  if(!code&&t){
+    const games=await fd.getTeamMatches(t.id);
+    if(games.ok)code=games.data.filter(m=>LEAGUE_COMPETITIONS.has(m.competition.code)).sort((a,b)=>Math.abs(Date.parse(a.utcDate)-Date.now())-Math.abs(Date.parse(b.utcDate)-Date.now()))[0]?.competition.code;
+  }
+  if(!code&&(!t||t.area==="Brazil"||p.data.nationality==="Brazil")){
+    const br=await fd.getCompetitionTeams("BSA");
+    const club=br.ok?br.data.teams.find(x=>(!t||t.id===x.id)&&x.squad.some(player=>player.id===n)):undefined;
+    if(club)code="BSA";
+  }
+  const w=seasonWindow(code);
+  const profile=roster?fd.getPerson(n):null;
+  const [pm,sc,details,st,full]=await Promise.all([
+    fd.getPersonMatches(n,100,{...w,code}),
+    code?fd.getAllScorers(code):null,
+    photos.then(map=>af.playerDetails(p.data,map,w.year,w.from,code)),
+    code?fd.getStandings(code):null,profile,
   ]);
-  const season = sc?.ok ? sc.data.find((s) => s.player.id === n) : undefined;
-  const inScorers = Boolean(sc?.ok); // classement des buteurs disponible : absent = 0 but dans ce championnat
-  const agg = pm.ok ? (pm.data.aggregations as Record<string, number> | null) : null;
-  const row = st?.ok ? st.data.total.find((r) => r.team.id === p.data.currentTeam?.id) : undefined;
-  const squadSize = team?.ok ? team.data.squad.length : null;
-  return { person: p.data, league, season, inScorers, agg, row, squadSize, teamCount: st?.ok ? st.data.total.length : null };
-}
-
+  const ranking=sc?.ok?sc.data.find(s=>s.player.id===n):undefined;
+  const stats=seasonTotals(pm.ok?pm.data.aggregations:null,details.rows,ranking);
+  const row=st?.ok?st.data.total.find(r=>r.team.id===t?.id):undefined;
+  const report=details.reports.find(r=>Date.parse(r.date)>Date.now()-7*86400000);
+  return {person:full?.ok&&full.data.currentTeam?.id===t?.id?full.data:p.data,scope:code?compName(code):"Toutes compétitions suivies",stats,label:w.label,report,row,teamCount:st?.ok?st.data.total.length:null};
+});
 type Loaded = NonNullable<Awaited<ReturnType<typeof load>>>;
 const ok = (x: Loaded | null): x is Extract<Loaded, { person: unknown }> => Boolean(x && "person" in x);
 
@@ -46,14 +72,9 @@ function Bar({ label, a, b, fmt = (v: number) => String(v), note }: { label: str
   );
 }
 
-export default async function Compare({ searchParams }: { searchParams: Promise<{ a?: string; b?: string }> }) {
+export default async function Compare({ searchParams }: { searchParams: Promise<{ a?: string; b?: string; aLeague?:string;bLeague?:string }> }) {
   if (!dataStatus().footballData) return <SetupNotice />;
   const sp = await searchParams;
-  const [A, B] = await Promise.all([load(sp.a), load(sp.b)]);
-  const per = (x?: number | null, m?: number | null) => (x != null && m ? x / m : null);
-  const pa = ok(A) ? A : null, pb = ok(B) ? B : null;
-  const minutesA = pa?.agg?.minutesPlayed ?? null, minutesB = pb?.agg?.minutesPlayed ?? null;
-
   return (
     <div className="grid gap-6">
       <div>
@@ -63,10 +84,22 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {([["a", pa, A, "Premier joueur…"], ["b", pb, B, "Second joueur…"]] as const).map(([slot, d, raw, label]) => (
+        {([["a", sp.a, "Premier joueur…"], ["b", sp.b, "Second joueur…"]] as const).map(([slot, id, label]) => (
           <div key={slot} className={`card p-5 ${slot === "a" ? "border-t-4 !border-t-accent" : "border-t-4 !border-t-night dark:!border-t-white"}`}>
             <Suspense><ComparePicker slot={slot} label={label} /></Suspense>
-            {d ? (
+            <Suspense key={id} fallback={<p className="p-4 animate-pulse">Chargement…</p>}><Identity id={id} hint={slot==="a"?sp.aLeague:sp.bLeague}/></Suspense>
+          </div>
+        ))}
+      </div>
+
+      {sp.a&&sp.b&&<Suspense key={sp.a+":"+sp.b} fallback={<p role="status" className="card p-5 animate-pulse">Chargement des statistiques…</p>}><Comparison a={sp.a} b={sp.b} ah={sp.aLeague} bh={sp.bLeague}/></Suspense>}
+    </div>
+  );
+}
+async function Identity({id,hint}:{id?:string;hint?:string}){
+ const raw=id&&Number.isSafeInteger(+id)&&+id>0?await person(+id,hint):null;
+ const d=raw?.ok?{person:raw.data}:null;
+             return d ? (
               <Link href={`/player/${d.person.id}`} className="mt-4 flex items-center gap-4">
                 <Portrait name={d.person.name} size={72} />
                 <div className="min-w-0">
@@ -75,18 +108,17 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
                   <div className="text-xs text-muted">{posFr(d.person.position)}{age(d.person.dateOfBirth) ? ` · ${age(d.person.dateOfBirth)} ans` : ""}{d.person.nationality ? ` · ${d.person.nationality}` : ""}</div>
                 </div>
               </Link>
-            ) : raw && "error" in raw ? <div className="mt-4"><Notice title="Joueur introuvable">{raw.error}</Notice></div> : <div className="mt-4 rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">Choisissez un joueur</div>}
-          </div>
-        ))}
-      </div>
+            ) : raw&&!raw.ok ? <div className="mt-4"><Notice title="Joueur introuvable">{raw.message}</Notice></div> : <div className="mt-4 rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">Choisissez un joueur</div>;
 
-      {pa && pb && (() => {
-        const goals = (x: typeof pa) => x.agg?.goals ?? x.season?.goals ?? (x.inScorers ? 0 : null);
-        const assists = (x: typeof pa) => x.agg?.assists ?? x.season?.assists ?? (x.inScorers && !x.season ? 0 : null);
-        const games = (x: typeof pa) => x.agg?.matchesOnPitch ?? x.season?.played ?? null;
-        const share = (x: typeof pa) => { const g = goals(x); return g !== null && x.row?.goalsFor ? (g / x.row.goalsFor) * 100 : null; };
-        const A = (x: typeof pa) => age(x.person.dateOfBirth);
-        const contract = (x: typeof pa) => x.person.currentTeam?.contractUntil?.slice(0, 7) ?? "Non communiqué";
+}
+async function Comparison({a,b,ah,bh}:{a:string;b:string;ah?:string;bh?:string}){
+ const [pa,pb]=await Promise.all([load(a,ah),load(b,bh)]);
+ if(!ok(pa)||!ok(pb))return null;
+ type Player=Extract<Loaded,{person:unknown}>;
+ const goals=(x:Player)=>x.stats.goals??null,assists=(x:Player)=>x.stats.assists??null,games=(x:Player)=>x.stats.played??null;
+        const share = (x: Player) => { const g = goals(x); return g !== null && x.row?.goalsFor ? (g / x.row.goalsFor) * 100 : null; };
+        const A = (x: Player) => age(x.person.dateOfBirth);
+        const contract = (x: Player) => x.person.currentTeam?.contractUntil?.slice(0, 7) ?? "Non communiqué";
         return (
         <>
           <div className="card p-5">
@@ -94,7 +126,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
             {([
               ["Club", <span key="a" className="inline-flex items-center gap-1.5"><Crest src={pa.person.currentTeam?.crest} name={pa.person.currentTeam?.name ?? ""} size={18} />{pa.person.currentTeam?.shortName ?? "Sans club"}</span>,
                 <span key="b" className="inline-flex items-center gap-1.5"><Crest src={pb.person.currentTeam?.crest} name={pb.person.currentTeam?.name ?? ""} size={18} />{pb.person.currentTeam?.shortName ?? "Sans club"}</span>],
-              ["Championnat", compName(pa.league?.code) || "—", compName(pb.league?.code) || "—"],
+              ["Championnat", pa.scope || "—", pb.scope || "—"],
               ["Poste", posFr(pa.person.position) ?? "—", posFr(pb.person.position) ?? "—"],
               ["Âge", A(pa) ? `${A(pa)} ans` : "—", A(pb) ? `${A(pb)} ans` : "—"],
               ["Nationalité", pa.person.nationality ?? "—", pb.person.nationality ?? "—"],
@@ -108,17 +140,21 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
             ))}
           </div>
           <div className="card p-5">
-            <div className="mb-2 flex items-center justify-between"><span className="section-title">Saison en cours</span><span className="text-xs text-muted">{compName(pa.league?.code)} vs {compName(pb.league?.code)}</span></div>
+            <div className="mb-2 flex items-center justify-between"><span className="section-title">Saison en cours</span><span className="text-xs text-muted">{pa.scope} vs {pb.scope}</span></div>
             <Bar label="Buts" a={goals(pa)} b={goals(pb)} />
             <Bar label="Passes décisives" a={assists(pa)} b={assists(pb)} />
-            <Bar label="Buts + passes" a={goals(pa) !== null ? (goals(pa) ?? 0) + (assists(pa) ?? 0) : null} b={goals(pb) !== null ? (goals(pb) ?? 0) + (assists(pb) ?? 0) : null} />
+            <Bar label="Buts + passes" a={goals(pa) !== null && assists(pa) !== null ? (goals(pa) ?? 0) + (assists(pa) ?? 0) : null} b={goals(pb) !== null && assists(pb) !== null ? (goals(pb) ?? 0) + (assists(pb) ?? 0) : null} />
             <Bar label="Matchs joués" a={games(pa)} b={games(pb)} />
-            <Bar label="Buts / match" a={games(pa) ? (goals(pa) ?? 0) / games(pa)! : null} b={games(pb) ? (goals(pb) ?? 0) / games(pb)! : null} fmt={(v) => v.toFixed(2)} />
-            <Bar label="Penalties marqués" a={pa.season?.penalties ?? (pa.inScorers ? 0 : null)} b={pb.season?.penalties ?? (pb.inScorers ? 0 : null)} />
+            <Bar label="Buts / match" a={games(pa) && goals(pa)!==null ? (goals(pa) ?? 0) / games(pa)! : null} b={games(pb) && goals(pb)!==null ? (goals(pb) ?? 0) / games(pb)! : null} fmt={(v) => v.toFixed(2)} />
+            <Bar label="Penalties marqués" a={pa.stats.penalties ?? null} b={pb.stats.penalties ?? null} />
             <Bar label="Part des buts du club" a={share(pa)} b={share(pb)} fmt={(v) => `${Math.round(v)} %`} note="buts du joueur / buts de l'équipe" />
-            {pa.agg?.minutesPlayed != null && pb.agg?.minutesPlayed != null && <Bar label="Minutes jouées" a={pa.agg.minutesPlayed} b={pb.agg.minutesPlayed} />}
-            {pa.agg?.yellowCards != null && pb.agg?.yellowCards != null && <Bar label="Cartons jaunes" a={pa.agg.yellowCards} b={pb.agg.yellowCards} />}
-            <p className="mt-3 text-[11px] text-muted">Statistiques officielles du championnat (football-data.org). Un joueur absent du classement des buteurs compte 0 but dans ce championnat. « — » : donnée non fournie. Deux championnats différents ne sont pas directement équivalents : ThinkAI en tient compte.</p>
+            {([["minutes","Minutes jouées"],["starts","Titularisations"],["yellow","Cartons jaunes"],["second","Seconds jaunes"],["red","Cartons rouges directs"]] as const).map(([k,l])=><Bar key={k} label={l} a={pa.stats[k]??null} b={pb.stats[k]??null}/>)}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">{[pa,pb].map((x,i)=><div key={i} className="rounded-xl bg-surface-2 p-3 text-xs">
+             <strong>{x.person.name} · {x.label} · {x.scope}</strong>
+             <p>{x.stats.sources.join(" · ")||"Aucune statistique publiée pour cette période."}</p>
+             {x.report&&<p>{x.report.status} · {x.report.date.slice(0,10)} · {x.report.reason} · API-Football</p>}
+            </div>)}</div>
+            <p className="mt-3 text-xs text-muted">« — » indique une donnée indisponible. Une statistique manquante ne confirme aucune blessure.</p>
           </div>
           <div className="card p-5">
             <div className="mb-2 section-title">Le club en saison</div>
@@ -131,7 +167,4 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
             suggestions={["Dans quels domaines chacun est-il meilleur ?", "Lequel a le profil le plus adapté à un rôle de finisseur ?", "Le niveau de leurs championnats change-t-il la lecture des chiffres ?"]} title="Synthèse ThinkAI" />
         </>
         );
-      })()}
-    </div>
-  );
 }

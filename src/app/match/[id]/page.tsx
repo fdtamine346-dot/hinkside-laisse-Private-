@@ -1,3 +1,5 @@
+import {RecordPick} from "@/components/History";
+import {preview} from "@/lib/history";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -84,6 +86,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         </nav>
       </section>
 
+      {forecast?.ok&&<RecordPick pick={preview(m,forecast.data)}/>}
       {forecast?.ok && <ForecastCard f={forecast.data} home={m.home} away={m.away} />}
 
       {isFinished(m) && (highlight ? (

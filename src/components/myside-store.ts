@@ -42,8 +42,15 @@ export function readPrefs(): MySidePrefs {
   } catch { return DEFAULT_PREFS; }
 }
 
+export function syncClub(p:MySidePrefs){
+  const id=String(p.clubs[0]?.id||0);
+  if(document.cookie.split("; ").includes("ts-club="+id))return false;
+  document.cookie="ts-club="+id+"; Path=/; SameSite=Lax; Max-Age=31536000";
+  return document.cookie.split("; ").includes("ts-club="+id);
+}
 export function writePrefs(p: MySidePrefs) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+  syncClub(p);
   window.dispatchEvent(new Event(EVT));
 }
 

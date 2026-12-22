@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Sparkles, Heart } from "lucide-react";
-import { useMySide } from "./myside-store";
+import {useRouter} from "next/navigation";
+import { useMySide,syncClub } from "./myside-store";
 import { Crest, Portrait } from "./media";
 import { LocalTime } from "./LocalTime";
 import type { Match } from "@/lib/types";
@@ -12,6 +13,8 @@ type ClubBrief = { id: number; error?: string; team?: { id: number; name: string
 /** Bloc personnalisé de l'accueil : le contenu change selon le club et le joueur choisis. */
 export function MySideHome() {
   const { prefs, ready } = useMySide();
+  const router=useRouter();
+  useEffect(()=>{if(ready&&prefs.clubs.length&&syncClub(prefs))router.refresh()},[ready,prefs,router]);
   const [clubs, setClubs] = useState<ClubBrief[] | null>(null);
   const ids = prefs.clubs.slice(0, 3).map((c) => c.id).join(",");
 
@@ -70,6 +73,7 @@ export function MySideHome() {
               return (
                 <Link key={m.id} href={`/match/${m.id}`} className="flex flex-1 flex-col items-center gap-1 rounded-xl bg-surface p-2 text-center">
                   <Crest src={(home ? m.away : m.home).crest} name={(home ? m.away : m.home).name} size={22} />
+                  <span className="text-xs font-medium">{(home?m.away:m.home).shortName}</span>
                   {spoil ? <span className="text-xs text-muted">Masqué</span> : <span className={`text-xs font-bold tabular ${res === "V" ? "text-emerald-600" : res === "D" ? "text-rose-500" : "text-muted"}`}>{res} {gf}-{ga}</span>}
                 </Link>
               );

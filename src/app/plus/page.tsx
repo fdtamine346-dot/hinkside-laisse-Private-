@@ -4,8 +4,7 @@ import { Check, Minus, Sparkles } from "lucide-react";
 export const metadata: Metadata = { title: "ThinkSide Plus" };
 
 // Prix provisoires, modifiables ici (et plus tard dans Stripe).
-const FOUNDER = "4,99 €";
-const STANDARD = "7,99 €";
+const STANDARD = "9,99 €";
 
 const ROWS: [string, boolean | string, boolean | string][] = [
   ["Résultats, calendriers, classements", true, true],
@@ -18,7 +17,7 @@ const ROWS: [string, boolean | string, boolean | string][] = [
   ["Briefing football quotidien (ThinkDaily)", false, true],
   ["Sans publicité", false, true],
   ["Accès anticipé aux nouveautés", false, true],
-  ["Badge fondateur", false, "Offre fondateur"],
+  ["Communauté Discord / Telegram", false, true],
 ];
 
 export default function Plus() {
@@ -29,7 +28,7 @@ export default function Plus() {
         <div className="relative mx-auto max-w-2xl">
           <span className="chip !bg-brand !text-night"><Sparkles size={13} />ThinkSide Plus</span>
           <h1 className="mt-4 font-display text-4xl font-bold sm:text-5xl">Va plus loin que le score.</h1>
-          <p className="mt-4 text-white/70">L&apos;essentiel du football reste gratuit. Plus débloque l&apos;analyse approfondie et soutient un projet indépendant.</p>
+          <p className="mt-4 text-white/70">L&apos;essentiel du football reste gratuit. À son lancement, Plus proposera l&apos;analyse approfondie et soutiendra un projet indépendant.</p>
         </div>
       </section>
 
@@ -41,16 +40,27 @@ export default function Plus() {
           <div className="mt-6 rounded-full bg-surface-2 py-3 text-center text-sm font-semibold">Votre offre actuelle</div>
         </div>
         <div className="relative rounded-[18px] border-2 border-accent bg-surface p-7 shadow-xl">
-          <span className="absolute -top-3 left-7 rounded-full bg-brand px-3 py-1 text-xs font-bold text-night">Offre fondateur</span>
+          <span className="absolute -top-3 left-7 rounded-full bg-brand px-3 py-1 text-xs font-bold text-night">Bientôt disponible</span>
           <div className="font-display text-xl font-bold">ThinkSide Plus</div>
-          <div className="mt-3 flex items-baseline gap-2"><span className="font-display text-4xl font-bold">{FOUNDER}</span><span className="text-muted">/ mois</span></div>
-          <p className="mt-1 text-sm text-muted">Tarif fondateur garanti tant que l&apos;abonnement reste actif. Tarif standard prévu : {STANDARD} / mois. Sans engagement.</p>
+          <div className="mt-3 flex items-baseline gap-2"><span className="font-display text-4xl font-bold">{STANDARD}</span><span className="text-muted">/ mois</span></div>
+          <p className="mt-1 text-sm text-muted">Un briefing quotidien, des analyses de matchs et un espace privé pour poser tes questions.</p>
           <button disabled className="mt-6 w-full cursor-not-allowed rounded-full bg-night py-3 text-sm font-semibold text-white opacity-70 dark:bg-brand dark:text-night">Ouverture des abonnements prochainement</button>
           <p className="mt-2 text-center text-[11px] text-muted">Le paiement n&apos;est pas encore activé : aucun prélèvement possible.</p>
         </div>
       </section>
 
-      <section className="card mx-auto w-full max-w-4xl overflow-hidden">
+      <section className="mx-auto grid w-full max-w-4xl gap-4">
+        <h2 className="section-title">Une journée avec Plus · aperçu de l’offre prévue</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+        {[
+          ["01 · ThinkDaily","Le matin, retrouve les affiches à suivre, les absences confirmées et les duels qui pourraient décider du match."],
+          ["02 · Avant le coup d’envoi","Comprends les probabilités avec les performances à domicile et à l’extérieur. Repère les scénarios qui changeraient si un titulaire devait manquer."],
+          ["03 · Après le match","Compare le scénario prévu au résultat final. Le débrief revient sur le score, les buteurs et les passes décisives, y compris les prévisions manquées."],
+          ["04 · Espace membres","Retrouve les synthèses sur Discord et Telegram, échange sur les analyses et approfondis tes comparaisons avec ThinkAI."],
+        ].map(([title,body])=><article key={title} className="card p-5"><h3 className="font-bold text-accent">{title}</h3><p className="mt-2 text-sm leading-relaxed text-ink-2">{body}</p></article>)}
+        </div>
+      </section>
+      <section className="card mx-auto w-full max-w-4xl overflow-auto">
         <table className="w-full text-sm">
           <thead><tr className="border-b border-line bg-surface-2 text-left"><th className="p-4 font-semibold">Fonctionnalité</th><th className="p-4 text-center font-semibold">Free</th><th className="p-4 text-center font-semibold text-accent">Plus</th></tr></thead>
           <tbody>

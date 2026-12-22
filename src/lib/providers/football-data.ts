@@ -31,7 +31,7 @@ async function throttle() {
     while (stamps.length && now - stamps[0] > 60_000) stamps.shift();
     if (stamps.length < PER_MIN) { stamps.push(now); return; }
     const wait = 60_000 - (now - stamps[0]) + 50;
-    if (wait > 25_000) throw new RateLimited();
+    if (wait > 500) throw new RateLimited();
     await new Promise((r) => setTimeout(r, wait));
   }
 }
@@ -43,12 +43,12 @@ class UpstreamError extends Error {
 
 async function fetchOnce(path: string): Promise<unknown> {
   await throttle();
-  const call = () => fetch(`${BASE}${path}`, { headers: KEY ? { "X-Auth-Token": KEY } : {}, cache: "no-store" });
+  const call = () => fetch(`${BASE}${path}`, { signal:AbortSignal.timeout(5500), headers: KEY ? { "X-Auth-Token": KEY } : {}, cache: "no-store" });
   let res = await call();
   // Limite atteinte : on attend la remise à zéro annoncée par l'API, une seule fois.
   if (res.status === 429) {
     const reset = Number(res.headers.get("X-RequestCounter-Reset") || 10);
-    if (reset <= 25) { await new Promise((r) => setTimeout(r, (reset + 1) * 1000)); res = await call(); }
+    if (reset === 0) { await new Promise((r) => setTimeout(r, (reset + 1) * 1000)); res = await call(); }
   }
   if (res.status === 429) throw new UpstreamError("rate_limited", "Limite de requêtes atteinte, réessayez dans une minute.");
   if (res.status === 403) throw new UpstreamError("plan_restricted", "Donnée non incluse dans l'offre actuelle du fournisseur.");
@@ -240,6 +240,7 @@ export const ALL_SCORERS = 400;
 export async function getAllScorers(code: string) {
   const r = await getScorers(code, ALL_SCORERS);
   if (r.ok) return { ...r, complete: r.data.length < ALL_SCORERS };
+  if(r.reason==="rate_limited")return {...r,complete:false};
   const small = await getScorers(code, 100);
   return small.ok ? { ...small, complete: small.data.length < 100 } : { ...small, complete: false };
 }

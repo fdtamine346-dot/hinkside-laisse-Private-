@@ -7,7 +7,7 @@ import { posFr } from "@/lib/text";
 
 export type SearchResult = {
   kind: "player" | "team" | "competition";
-  id: number | string; name: string; sub: string; crest?: string; teamId?: number; position?: string; nationality?: string;
+  league?:string; id: number | string; name: string; sub: string; crest?: string; teamId?: number; position?: string; nationality?: string;
 };
 
 const HIST = "thinkside.search.history";
@@ -42,7 +42,7 @@ export function SearchBox({ kinds, onSelect, placeholder = "Joueur, club, compé
         const j = await r.json();
         setRes(j.results ?? []); setNote(j.note ?? null); setActive(0);
       } catch { /* requête annulée */ } finally { setBusy(false); }
-    }, 180);
+    }, 105);
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q, kinds]);
 
